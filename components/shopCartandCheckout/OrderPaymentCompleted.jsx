@@ -11,11 +11,47 @@ export default function OrderPaymentCompleted({ orderDetails }) {
   const { setCartProducts } = useContextElement();
   const [showDate, setShowDate] = useState(false);
 
+  // useEffect(() => {
+  //   setShowDate(true);
+  //   localStorage.setItem('cartList', []);
+  //   setCartProducts([]);
+  // }, []);
+
   useEffect(() => {
-    setShowDate(true);
-    localStorage.setItem('cartList', []);
+    if (orderDetails?.payment_status === "completed") {
+      // Clear cart only after payment completed
+      if (orderDetails && orderDetails.id) {
+        window.dataLayer = window.dataLayer || [];
+        window.dataLayer.push({
+          event: "purchase",
+          ecommerce: {
+            transaction_id: orderDetails.order_id, // unique order ID
+            affiliation: "Ahmed Al Maghribi Perfumes Online Kuwait",
+            value: parseFloat(orderDetails.total), // order total (after discounts, including shipping/tax)
+            currency: currency?.code || "KWD",
+            items: orderDetails.products.map((item) => ({
+              item_id: item.product_id?.toString(), // or SKU if available
+              item_name: he.decode(item.product_name),
+              price: parseFloat(item.price),
+              quantity: item.qty,
+            })),
+          },
+        }); 
+        // ---- TikTok Pixel ----
+        // window.ttq?.track("CompletePayment", {
+        //   contents: orderDetails.products.map((item) => ({
+        //       content_id: item.product_id?.toString(),
+        //       content_type: "product",
+        //       content_name: he.decode(item.product_name),
+        //     })),
+        //     value: parseFloat(orderDetails.total),
+        //     currency: currency?.code || "KWD",
+        // });
+      }
+    }
+    localStorage.removeItem("cartList");
     setCartProducts([]);
-  }, []);
+  }, [orderDetails]);
 
   const subTotalPrice = (elm) => {
     const currentUTC = new Date(); // Current UTC time
