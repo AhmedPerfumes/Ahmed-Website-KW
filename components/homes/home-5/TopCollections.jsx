@@ -103,7 +103,13 @@ export default function TopCollections({ categoryId,title,category,sub_category}
     const current_date_time = currentGST.toISOString().slice(0, 19).replace("T", " ");
     if(elm?.discount) {
       if(new Date(current_date_time) >= new Date(elm.discount.start_date) && new Date(current_date_time) <= new Date(elm.discount.end_date)) {
-        return <><span className="money price price-old">{elm?.price}{ currency.symbol }</span> <span className="money price price-sale"> {(elm.price - (elm.price / 100 * elm.discount.value)).toFixed(currency.decimals)}{ currency.symbol }</span></>;
+        const discountedUnit =
+          elm.discount.discount_type === "amount"
+            ? (elm.discount.final_price != null
+                ? Number(elm.discount.final_price)
+                : Math.max(0, Number(elm.price) - Number(elm.discount.value || 0)))
+            : Number(elm.price) - (Number(elm.price) / 100) * Number(elm.discount.value || 0);
+        return <><span className="money price price-old">{elm?.price}{ currency.symbol }</span> <span className="money price price-sale"> {discountedUnit.toFixed(currency.decimals)}{ currency.symbol }</span></>;
 
       } else {
         return <span className="money price">{elm?.price}{ currency.symbol }</span>;
@@ -172,8 +178,9 @@ export default function TopCollections({ categoryId,title,category,sub_category}
                       ) : (
                         elm.discount && (
                           <div style={{ backgroundColor: '#198754' }} className="product-label text-uppercase text-white top-0 left-0 mt-2 mx-2">
-                            Sale {elm.discount.value}%
-                            
+                            {elm.discount.discount_type === "percent"
+                              ? `Sale ${elm.discount.value}%`
+                              : "Sale"}
                           </div>
                         )
                       )}

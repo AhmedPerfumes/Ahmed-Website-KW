@@ -184,7 +184,13 @@ export default function QuickView() {
     if(elm?.discount) {
       // console.log(current_date_time, new Date(elm.discount.start_date), new Date(elm.discount.end_date));
       if(new Date(current_date_time) >= new Date(elm.discount.start_date) && new Date(current_date_time) <= new Date(elm.discount.end_date)) {
-        return <><span className="money price price-old">{ currency.symbol }{elm?.price}</span> <span className="money price price-sale"> { currency.symbol }{(elm.price - (elm.price / 100 * elm.discount.value)).toFixed(currency.decimals)}</span></>;
+        const discountedUnit =
+          elm.discount.discount_type === "amount"
+            ? (elm.discount.final_price != null
+                ? Number(elm.discount.final_price)
+                : Math.max(0, Number(elm.price) - Number(elm.discount.value || 0)))
+            : Number(elm.price) - (Number(elm.price) / 100) * Number(elm.discount.value || 0);
+        return <><span className="money price price-old">{ currency.symbol }{elm?.price}</span> <span className="money price price-sale"> { currency.symbol }{discountedUnit.toFixed(currency.decimals)}</span></>;
       } else {
         return <span className="money price">{elm?.price}{ currency.symbol }</span>;
       }

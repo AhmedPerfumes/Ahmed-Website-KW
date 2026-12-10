@@ -14,9 +14,10 @@ export const renderPrice = (product, currency) => {
     const discountType = product.discount.discount_type || "percent";
     const value = parseFloat(product.discount.value);
     const price = parseFloat(product.price);
+    const decimals = currency?.decimals ?? 3;
 
     if (discountType === "percent") {
-      const discounted = (price - (price * value) / 100).toFixed(2);
+      const discounted = (price - (price * value) / 100).toFixed(decimals);
       return (
         <>
           <span className="money price price-old">
@@ -29,9 +30,9 @@ export const renderPrice = (product, currency) => {
       );
     } else if (discountType === "amount") {
       // Handle flat discount or final_price fallback
-      const discounted = product.discount.final_price
-        ? parseFloat(product.discount.final_price).toFixed(2)
-        : (price - value).toFixed(2);
+      const discounted = product.discount.final_price != null
+        ? parseFloat(product.discount.final_price).toFixed(decimals)
+        : Math.max(0, price - value).toFixed(decimals);
       return (
         <>
           <span className="money price price-old">

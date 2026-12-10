@@ -620,7 +620,11 @@ export default function Checkout() {
     let itemPrice = elm.price;
     if (elm?.discount && new Date(current_date_time) >= new Date(elm.discount.start_date) && new Date(current_date_time) <= new Date(elm.discount.end_date)) {
       if (elm.discount.discount_type == "percent") { itemPrice = elm.price - (elm.price / 100) * elm.discount.value; }
-      else if (elm.discount.discount_type == "amount") { itemPrice = elm.discount.final_price; }
+      else if (elm.discount.discount_type == "amount") {
+        itemPrice = elm.discount.final_price != null
+          ? Number(elm.discount.final_price)
+          : Math.max(0, Number(elm.price) - Number(elm.discount.value || 0));
+      }
       return (
         <td>
           <span className="money price price-sale"> {currency.symbol} {(itemPrice * elm.quantity).toFixed(currency.decimals)} </span>

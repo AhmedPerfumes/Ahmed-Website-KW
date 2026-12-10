@@ -164,7 +164,9 @@ export default function Context({ children }) {
           if (product.discount.discount_type === 'percent') {
             discounted = basePrice - (basePrice * Number(product.discount.value || 0)) / 100;
           } else if (product.discount.discount_type === 'amount') {
-            discounted = Number(product.discount.final_price || 0);
+            discounted = product.discount.final_price != null
+              ? Number(product.discount.final_price)
+              : Math.max(0, basePrice - Number(product.discount.value || 0));
           }
           // Using .toFixed(3) for Oman currency format
           // return accumulator + qty * Number(discounted.toFixed(3));

@@ -133,10 +133,17 @@ export default function Cart() {
   const currentGST = new Date(currentUTC.getTime() + (4 * 60 * 60 * 1000)); // Add 4 hours for GST
   const current_date_time = currentGST.toISOString().slice(0, 19).replace("T", " ");
 
+  const getDiscountedUnitPrice = (elm) =>
+    elm.discount.discount_type === "amount"
+      ? (elm.discount.final_price != null
+          ? Number(elm.discount.final_price)
+          : Math.max(0, Number(elm.price) - Number(elm.discount.value || 0)))
+      : Number(elm.price) - (Number(elm.price) / 100) * Number(elm.discount.value || 0);
+
   const subTotalPrice = (elm) => {
     if(elm?.discount) {
       if(new Date(current_date_time) >= new Date(elm.discount.start_date) && new Date(current_date_time) <= new Date(elm.discount.end_date)) {
-        return <span className="shopping-cart__subtotal">{((elm.price - (elm.price / 100 * elm.discount.value)) * elm.quantity).toFixed(currency.decimals)}{ currency.symbol }</span>;
+        return <span className="shopping-cart__subtotal">{(getDiscountedUnitPrice(elm) * elm.quantity).toFixed(currency.decimals)}{ currency.symbol }</span>;
       } else {
         return <span className="shopping-cart__subtotal">{(elm.price * elm.quantity).toFixed(currency.decimals)}{ currency.symbol }</span>;
       }
@@ -153,7 +160,7 @@ export default function Cart() {
   const price = (elm) => {
     if(elm?.discount) {
       if(new Date(current_date_time) >= new Date(elm.discount.start_date) && new Date(current_date_time) <= new Date(elm.discount.end_date)) {
-        return <span className="shopping-cart__product-price">{(elm.price - (elm.price / 100 * elm.discount.value)).toFixed(currency.decimals)}{ currency.symbol }</span>;
+        return <span className="shopping-cart__product-price">{getDiscountedUnitPrice(elm).toFixed(currency.decimals)}{ currency.symbol }</span>;
       } else {
         return <span className="money price">{elm?.price}{ currency.symbol }</span>;
       }

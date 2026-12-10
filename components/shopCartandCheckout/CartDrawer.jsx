@@ -103,7 +103,13 @@ export default function CartDrawer() {
     const current_date_time = currentGST.toISOString().slice(0, 19).replace("T", " ");
     if(elm?.discount) {
       if(new Date(current_date_time) >= new Date(elm.discount.start_date) && new Date(current_date_time) <= new Date(elm.discount.end_date)) {
-        return <span className="cart-drawer-item__price money price">{((elm.price - (elm.price / 100 * elm.discount.value)) * elm.quantity).toFixed(currency.decimals)}{ currency.symbol }</span>;
+        const discountedUnit =
+          elm.discount.discount_type === "amount"
+            ? (elm.discount.final_price != null
+                ? Number(elm.discount.final_price)
+                : Math.max(0, Number(elm.price) - Number(elm.discount.value || 0)))
+            : Number(elm.price) - (Number(elm.price) / 100) * Number(elm.discount.value || 0);
+        return <span className="cart-drawer-item__price money price">{(discountedUnit * elm.quantity).toFixed(currency.decimals)}{ currency.symbol }</span>;
       } else {
         return <span className="cart-drawer-item__price money price">{(elm.price * elm.quantity).toFixed(currency.decimals)}{ currency.symbol }</span>;
       }
