@@ -80,9 +80,69 @@ export default function Checkout() {
   const [couponSuccess, setCouponSuccess] = useState(null);
   const [couponData, setCouponData] = useState(null);
 
+  const trackedPaymentTypes = useRef(new Set());
+  const shippingInfoTracked = useRef(false);
+
+  const getGaItems = () =>
+    (cartProducts || [])
+      .filter((item) => !item.is_gift)
+      .map((item) => ({
+        item_id: item.product_id?.toString(),
+        item_name: item.product_name,
+        price: parseFloat(item.price || 0),
+        quantity: item.quantity || 1,
+      }));
+
+  // GA4 add_payment_info (once per payment method)
+  const trackAddPaymentInfo = (paymentType) => {
+    try {
+      if (!cartProducts || cartProducts.length === 0) return;
+      if (trackedPaymentTypes.current.has(paymentType)) return;
+      trackedPaymentTypes.current.add(paymentType);
+      window.dataLayer = window.dataLayer || [];
+      window.dataLayer.push({ ecommerce: null });
+      window.dataLayer.push({
+        event: "add_payment_info",
+        ecommerce: {
+          currency: "KWD",
+          value: parseFloat(totalPrice || 0),
+          payment_type: paymentType || "cod",
+          items: getGaItems(),
+        },
+      });
+    } catch (e) { /* tracking must never break checkout */ }
+  };
+
   const handleRadioChange = (event) => {
     setSelectedOption(event.target.value);
+    trackAddPaymentInfo(event.target.value);
   };
+
+  // GA4 add_shipping_info: fires once when the delivery address is fully filled in
+  useEffect(() => {
+    if (shippingInfoTracked.current || !cartProducts || cartProducts.length === 0) return;
+    const addr = formData.shippingAdd ? formData.shippingAddress : formData.billingAddress;
+    const complete = addr.first_name && addr.last_name && addr.area && addr.building;
+    if (!complete) return;
+    const timer = setTimeout(() => {
+      try {
+        shippingInfoTracked.current = true;
+        window.dataLayer = window.dataLayer || [];
+        window.dataLayer.push({ ecommerce: null });
+        window.dataLayer.push({
+          event: "add_shipping_info",
+          ecommerce: {
+            currency: "KWD",
+            value: parseFloat(totalPrice || 0),
+            shipping_tier: freeShippingFlag ? "Free Shipping" : "Standard",
+            items: getGaItems(),
+          },
+        });
+      } catch (e) { /* tracking must never break checkout */ }
+    }, 1000);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formData.shippingAdd, formData.shippingAddress, formData.billingAddress, cartProducts]);
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -228,23 +288,8 @@ export default function Checkout() {
       if (!window.__placeOrderTracked && cartProducts && cartProducts.length > 0) {
         window.__placeOrderTracked = true;
 
-        window.dataLayer = window.dataLayer || [];
-        window.dataLayer.push({
-          event: "add_payment_info",
-          ecommerce: {
-            currency: "KWD",
-            value: parseFloat(totalPrice || 0),
-            payment_type: selectedOption || "cod",
-            items: cartProducts
-              .filter((item) => !item.is_gift)
-              .map((item) => ({
-                item_id: item.product_id?.toString(),
-                item_name: item.product_name,
-                price: parseFloat(item.price || 0),
-                quantity: item.quantity || 1,
-              })),
-          },
-        });
+        // GA4 add_payment_info (skipped if already sent on payment selection)
+        trackAddPaymentInfo(selectedOption || "cod");
 
         if (typeof window.fbq === "function") {
           window.fbq("track", "AddPaymentInfo", {
