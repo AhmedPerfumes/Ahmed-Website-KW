@@ -141,43 +141,87 @@ export default function Cart() {
       : Number(elm.price) - (Number(elm.price) / 100) * Number(elm.discount.value || 0);
 
   const subTotalPrice = (elm) => {
+    const qty = Number(elm.quantity || 1);
+    const originalLine = (Number(elm.price) * qty).toFixed(currency.decimals);
+
+    if (elm?.is_gift) {
+      return (
+        <span className="shopping-cart__subtotal">
+          <span className="money price price-old">{originalLine}{currency.symbol}</span>
+          <span className="money price price-sale">{(0).toFixed(currency.decimals)}{currency.symbol}</span>
+        </span>
+      );
+    }
+
     if(elm?.discount) {
       if(new Date(current_date_time) >= new Date(elm.discount.start_date) && new Date(current_date_time) <= new Date(elm.discount.end_date)) {
-        return <span className="shopping-cart__subtotal">{(getDiscountedUnitPrice(elm) * elm.quantity).toFixed(currency.decimals)}{ currency.symbol }</span>;
+        return (
+          <span className="shopping-cart__subtotal">
+            <span className="money price price-old">{originalLine}{currency.symbol}</span>
+            <span className="money price price-sale">{(getDiscountedUnitPrice(elm) * qty).toFixed(currency.decimals)}{currency.symbol}</span>
+          </span>
+        );
       } else {
-        return <span className="shopping-cart__subtotal">{(elm.price * elm.quantity).toFixed(currency.decimals)}{ currency.symbol }</span>;
+        return <span className="shopping-cart__subtotal">{originalLine}{ currency.symbol }</span>;
       }
-    } else if(elm?.sale_price) {
-      return <span className="shopping-cart__subtotal">{((elm.sale_price) * elm.quantity)}{ currency.symbol }</span>;
+    } else if(elm?.sale_price && Number(elm.sale_price) > 0 && Number(elm.sale_price) < Number(elm.price)) {
+      return (
+        <span className="shopping-cart__subtotal">
+          <span className="money price price-old">{originalLine}{currency.symbol}</span>
+          <span className="money price price-sale">{(Number(elm.sale_price) * qty).toFixed(currency.decimals)}{currency.symbol}</span>
+        </span>
+      );
     } else if (appliedCashbackRule && !elm.is_gift && !elm.discount && (appliedCashbackRule.product_type === 'all' || (appliedCashbackRule.product_ids || []).includes(elm.product_id))) {
       const discounted = elm.price - (elm.price / 100 * Number(appliedCashbackRule.cashback_percentage || 0));
-      return <span className="shopping-cart__subtotal">{(discounted * elm.quantity).toFixed(currency.decimals)}{ currency.symbol }</span>;
+      return (
+        <span className="shopping-cart__subtotal">
+          <span className="money price price-old">{originalLine}{currency.symbol}</span>
+          <span className="money price price-sale">{(discounted * qty).toFixed(currency.decimals)}{currency.symbol}</span>
+        </span>
+      );
     } else {
-      return <span className="shopping-cart__subtotal">{(elm.price * elm.quantity).toFixed(currency.decimals)}{ currency.symbol }</span>;
+      return <span className="shopping-cart__subtotal">{originalLine}{ currency.symbol }</span>;
     }
   };
 
   const price = (elm) => {
+    const originalUnit = Number(elm.price).toFixed(currency.decimals);
+
+    if (elm?.is_gift) {
+      return (
+        <span className="shopping-cart__product-price">
+          <span className="money price price-old">{originalUnit}{currency.symbol}</span>
+          <span className="money price price-sale">{(0).toFixed(currency.decimals)}{currency.symbol}</span>
+        </span>
+      );
+    }
+
     if(elm?.discount) {
       if(new Date(current_date_time) >= new Date(elm.discount.start_date) && new Date(current_date_time) <= new Date(elm.discount.end_date)) {
-        return <span className="shopping-cart__product-price">{getDiscountedUnitPrice(elm).toFixed(currency.decimals)}{ currency.symbol }</span>;
+        return (
+          <span className="shopping-cart__product-price">
+            <span className="money price price-old">{originalUnit}{currency.symbol}</span>
+            <span className="money price price-sale">{getDiscountedUnitPrice(elm).toFixed(currency.decimals)}{currency.symbol}</span>
+          </span>
+        );
       } else {
-        return <span className="money price">{elm?.price}{ currency.symbol }</span>;
+        return <span className="shopping-cart__product-price">{elm?.price}{ currency.symbol }</span>;
       }
-    } else if(elm?.sale_price) {
-      return <span className="shopping-cart__product-price">{(elm.sale_price)}{ currency.symbol }</span>;
+    } else if(elm?.sale_price && Number(elm.sale_price) > 0 && Number(elm.sale_price) < Number(elm.price)) {
+      return (
+        <span className="shopping-cart__product-price">
+          <span className="money price price-old">{originalUnit}{currency.symbol}</span>
+          <span className="money price price-sale">{Number(elm.sale_price).toFixed(currency.decimals)}{currency.symbol}</span>
+        </span>
+      );
     } else if (appliedCashbackRule && !elm.is_gift && !elm.discount && (appliedCashbackRule.product_type === 'all' || (appliedCashbackRule.product_ids || []).includes(elm.product_id))) {
       const discounted = elm.price - (elm.price / 100 * Number(appliedCashbackRule.cashback_percentage || 0));
       return (
-        <>
-          <span className="price price-sale">
-            {currency.symbol}{discounted.toFixed(currency.decimals)}
-          </span>
-          <span className="money price price-old">
-            {currency.symbol}{elm?.price}
-          </span>
+        <span className="shopping-cart__product-price">
+          <span className="money price price-old">{originalUnit}{currency.symbol}</span>
+          <span className="money price price-sale">{discounted.toFixed(currency.decimals)}{currency.symbol}</span>
           <br /><span style={{ color: '#28a745', fontWeight: 'bold', fontSize: '11px' }}>🏷️ {appliedCashbackRule.cashback_percentage}% Off</span>
-        </>
+        </span>
       );
     } else {
       return <span className="shopping-cart__product-price">{elm.price}{ currency.symbol }</span>;

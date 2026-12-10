@@ -78,19 +78,64 @@ export default function OrderCompleted() {
     if (elm.is_gift) {
       return (
         <td>
-          <span className="money price price-sale">{currency.symbol} 0.00</span>
-          <span className="money price price-old">{currency.symbol} {originalTotal}</span>
+          <span className="money price price-old">{originalTotal}{currency.symbol}</span>
+          <span className="money price price-sale">0.000{currency.symbol}</span>
           <br /><span style={{ color: '#28a745', fontWeight: 'bold', fontSize: '12px' }}>🎁 Free Gift</span>
         </td>
       );
+    }
+
+    const hasActiveDiscountObj =
+      elm?.discount &&
+      typeof elm.discount === "object" &&
+      (!elm.discount.start_date ||
+        !elm.discount.end_date ||
+        (new Date(current_date_time) >= new Date(elm.discount.start_date) &&
+          new Date(current_date_time) <= new Date(elm.discount.end_date)));
+
+    if (hasActiveDiscountObj) {
+      const discountType = elm.discount.discount_type || "percent";
+      const discountVal = Number(elm.discount.value || 0);
+      const campaignLabel = elm.campaign || elm.discount.name || "";
+
+      if (discountType === "amount" && (discountVal > 0 || elm.discount.final_price != null)) {
+        const discountedUnit =
+          elm.discount.final_price != null
+            ? Number(elm.discount.final_price)
+            : Math.max(0, unitPrice - discountVal);
+        const saleTotal = (discountedUnit * qty).toFixed(currency.decimals);
+        return (
+          <td>
+            <span className="money price price-old">{originalTotal}{currency.symbol}</span>
+            <span className="money price price-sale">{saleTotal}{currency.symbol}</span>
+            {campaignLabel && (
+              <>
+                <br /><span style={{ color: '#28a745', fontWeight: 'bold', fontSize: '12px' }}>🏷️ ({campaignLabel})</span>
+              </>
+            )}
+          </td>
+        );
+      }
+
+      if (discountType === "percent" && discountVal > 0) {
+        const discountedUnit = unitPrice - (unitPrice / 100) * discountVal;
+        const saleTotal = (discountedUnit * qty).toFixed(currency.decimals);
+        return (
+          <td>
+            <span className="money price price-old">{originalTotal}{currency.symbol}</span>
+            <span className="money price price-sale">{saleTotal}{currency.symbol}</span>
+            <br /><span style={{ color: '#28a745', fontWeight: 'bold', fontSize: '12px' }}>🏷️ {discountVal}% Off {campaignLabel ? `(${campaignLabel})` : ''}</span>
+          </td>
+        );
+      }
     }
 
     if (elm?.discount_percent && Number(elm.discount_percent) > 0) {
       const itemPrice = unitPrice - (unitPrice / 100 * Number(elm.discount_percent));
       return (
         <td>
-          <span className="money price price-sale">{currency.symbol} {(itemPrice * qty).toFixed(currency.decimals)}</span>
-          <span className="money price price-old">{currency.symbol} {originalTotal}</span>
+          <span className="money price price-old">{originalTotal}{currency.symbol}</span>
+          <span className="money price price-sale">{(itemPrice * qty).toFixed(currency.decimals)}{currency.symbol}</span>
           <br /><span style={{ color: '#28a745', fontWeight: 'bold', fontSize: '12px' }}>🏷️ {elm.discount_percent}% Off {elm.campaign ? `(${elm.campaign})` : ''}</span>
         </td>
       );
@@ -98,8 +143,8 @@ export default function OrderCompleted() {
       const saleTotal = Math.max(0, (unitPrice * qty) - Number(elm.discount_amount)).toFixed(currency.decimals);
       return (
         <td>
-          <span className="money price price-sale">{currency.symbol} {saleTotal}</span>
-          <span className="money price price-old">{currency.symbol} {originalTotal}</span>
+          <span className="money price price-old">{originalTotal}{currency.symbol}</span>
+          <span className="money price price-sale">{saleTotal}{currency.symbol}</span>
           {elm.campaign && (
             <>
               <br /><span style={{ color: '#28a745', fontWeight: 'bold', fontSize: '12px' }}>🏷️ ({elm.campaign})</span>
@@ -107,27 +152,30 @@ export default function OrderCompleted() {
           )}
         </td>
       );
-    } else if (elm?.coupon) {
+    } else if (elm?.coupon && Number(elm.coupon.value || 0) > 0) {
       const couponValue = Number(elm.coupon.value || 0);
-      const discountedUnitPrice = unitPrice - (unitPrice / 100 * couponValue);
+      const discountedUnitPrice =
+        elm.coupon.coupon_type === "amount"
+          ? Math.max(0, unitPrice - couponValue)
+          : unitPrice - (unitPrice / 100 * couponValue);
       const saleTotal = (discountedUnitPrice * qty).toFixed(currency.decimals);
       return (
         <td>
-          <span className="money price price-sale">{currency.symbol} {saleTotal}</span>
-          <span className="money price price-old">{currency.symbol} {originalTotal}</span>
+          <span className="money price price-old">{originalTotal}{currency.symbol}</span>
+          <span className="money price price-sale">{saleTotal}{currency.symbol}</span>
           {elm.coupon.code && (
             <>
-              <br /><span style={{ color: '#28a745', fontWeight: 'bold', fontSize: '12px' }}>🏷️ {couponValue}% Off ({elm.coupon.code.toUpperCase()})</span>
+              <br /><span style={{ color: '#28a745', fontWeight: 'bold', fontSize: '12px' }}>🏷️ {elm.coupon.coupon_type === "amount" ? `(${elm.coupon.code.toUpperCase()})` : `${couponValue}% Off (${elm.coupon.code.toUpperCase()})`}</span>
             </>
           )}
         </td>
       );
-    } else if (elm?.sale_price) {
-      const itemPrice = unitPrice - (unitPrice / 100 * Number(elm.sale_price));
+    } else if (elm?.sale_price && Number(elm.sale_price) > 0 && Number(elm.sale_price) < unitPrice) {
+      const itemPrice = Number(elm.sale_price);
       return (
         <td>
-          <span className="money price price-sale">{currency.symbol} {(itemPrice * qty).toFixed(currency.decimals)}</span>
-          <span className="money price price-old">{currency.symbol} {originalTotal}</span>
+          <span className="money price price-old">{originalTotal}{currency.symbol}</span>
+          <span className="money price price-sale">{(itemPrice * qty).toFixed(currency.decimals)}{currency.symbol}</span>
         </td>
       );
     } else {

@@ -101,6 +101,18 @@ export default function CartDrawer() {
     const currentUTC = new Date(); // Current UTC time
     const currentGST = new Date(currentUTC.getTime() + (4 * 60 * 60 * 1000)); // Add 4 hours for GST
     const current_date_time = currentGST.toISOString().slice(0, 19).replace("T", " ");
+    const qty = Number(elm.quantity || 1);
+    const originalLine = (Number(elm.price) * qty).toFixed(currency.decimals);
+
+    if (elm?.is_gift) {
+      return (
+        <span className="d-inline-flex align-items-center flex-wrap justify-content-end">
+          <span className="money price price-old">{originalLine}{currency.symbol}</span>
+          <span className="cart-drawer-item__price money price price-sale">{(0).toFixed(currency.decimals)}{currency.symbol}</span>
+        </span>
+      );
+    }
+
     if(elm?.discount) {
       if(new Date(current_date_time) >= new Date(elm.discount.start_date) && new Date(current_date_time) <= new Date(elm.discount.end_date)) {
         const discountedUnit =
@@ -109,14 +121,24 @@ export default function CartDrawer() {
                 ? Number(elm.discount.final_price)
                 : Math.max(0, Number(elm.price) - Number(elm.discount.value || 0)))
             : Number(elm.price) - (Number(elm.price) / 100) * Number(elm.discount.value || 0);
-        return <span className="cart-drawer-item__price money price">{(discountedUnit * elm.quantity).toFixed(currency.decimals)}{ currency.symbol }</span>;
+        return (
+          <span className="d-inline-flex align-items-center flex-wrap justify-content-end">
+            <span className="money price price-old">{originalLine}{currency.symbol}</span>
+            <span className="cart-drawer-item__price money price price-sale">{(discountedUnit * qty).toFixed(currency.decimals)}{ currency.symbol }</span>
+          </span>
+        );
       } else {
-        return <span className="cart-drawer-item__price money price">{(elm.price * elm.quantity).toFixed(currency.decimals)}{ currency.symbol }</span>;
+        return <span className="cart-drawer-item__price money price">{originalLine}{ currency.symbol }</span>;
       }
-    } else if(elm?.sale_price) {
-      return <span className="cart-drawer-item__price money price">{((elm.price - (elm.price / 100 * elm.sale_price)) * elm.quantity).toFixed(currency.decimals)}{ currency.symbol }</span>;
+    } else if(elm?.sale_price && Number(elm.sale_price) > 0 && Number(elm.sale_price) < Number(elm.price)) {
+      return (
+        <span className="d-inline-flex align-items-center flex-wrap justify-content-end">
+          <span className="money price price-old">{originalLine}{currency.symbol}</span>
+          <span className="cart-drawer-item__price money price price-sale">{(Number(elm.sale_price) * qty).toFixed(currency.decimals)}{ currency.symbol }</span>
+        </span>
+      );
     } else {
-      return <span className="cart-drawer-item__price money price">{(elm.price * elm.quantity).toFixed(currency.decimals)}{ currency.symbol }</span>;
+      return <span className="cart-drawer-item__price money price">{originalLine}{ currency.symbol }</span>;
     }
   };
 
