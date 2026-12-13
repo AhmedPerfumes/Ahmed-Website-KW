@@ -28,7 +28,7 @@ export default function Checkout() {
   const router = useRouter();
   const locale = useLocale();
 
-  const { cartProducts, totalPrice, rawSubtotal, freeShippingFlag, setOrderDetails, setCouponDataContext, setCartProducts, promotionsContext, cashbackDiscountAmount, appliedCashbackRule } = useContextElement();
+  const { cartProducts, totalPrice, rawSubtotal, freeShippingFlag, setOrderDetails, setCouponDataContext, setCartProducts, promotionsContext, cashbackDiscountAmount, appliedCashbackRule, clearFocGifts } = useContextElement();
   const { isLoggedIn } = useUser();
   // const [selectedRegion, setSelectedRegion] = useState("");
   const hasCleaned = useRef(false);
@@ -364,7 +364,31 @@ export default function Checkout() {
       if (data.message && data.message.split(' ')[0] == 'Order') {
         setSuccess(data.message);
         setError(null);
-        setOrderDetails(data);
+        const enrichedProducts = Array.isArray(data.products)
+          ? data.products.map((p) => {
+              const isEligibleForCashback =
+                appliedCashbackRule &&
+                !p.is_gift &&
+                !p.discount &&
+                !(p.sale_price && Number(p.sale_price) > 0 && Number(p.sale_price) < Number(p.price)) &&
+                (appliedCashbackRule.product_type === 'all' ||
+                  (appliedCashbackRule.product_ids || []).map(Number).includes(Number(p.product_id ?? p.id)));
+
+              if (isEligibleForCashback && !(Number(p.discount_percent) > 0)) {
+                const pct = Number(appliedCashbackRule.cashback_percentage || 0);
+                const qty = Number(p.qty || p.quantity || 1);
+                const unitPrice = Number(p.price || 0);
+                return {
+                  ...p,
+                  discount_percent: pct,
+                  discount_amount: Number(((unitPrice * qty * pct) / 100).toFixed(currency?.decimals ?? 3)),
+                  campaign: p.campaign || appliedCashbackRule.name || "",
+                };
+              }
+              return p;
+            })
+          : data.products;
+        setOrderDetails({ ...data, products: enrichedProducts });
         setFormData({
           shippingAddress: {
             first_name: '',
@@ -397,6 +421,11 @@ export default function Checkout() {
         setError(data.qtyMessage);
         // localStorage.setItem('orderData', btoa(JSON.stringify(data)));
         // router.push(data.redirect_url);
+      } else if (data.focMessage) {
+        setError(data.focMessage);
+        clearFocGifts();
+      } else if (data.bogoMessage) {
+        setError(data.bogoMessage);
       } else if (data.discountMessage) {
         // setSuccess();
         setError(data.discountMessage);
@@ -707,13 +736,13 @@ export default function Checkout() {
           <span className="money price price-old">{currency.symbol}{(elm.price * elm.quantity).toFixed(currency.decimals)}</span>
         </td>
       );
-    } else if (appliedCashbackRule && !elm.is_gift && !elm.discount && (appliedCashbackRule.product_type === 'all' || (appliedCashbackRule.product_ids || []).includes(elm.product_id))) {
+    } else if (appliedCashbackRule && !elm.is_gift && !elm.discount && (appliedCashbackRule.product_type === 'all' || (appliedCashbackRule.product_ids || []).map(Number).includes(Number(elm.product_id)))) {
       itemPrice = elm.price - (elm.price / 100) * Number(appliedCashbackRule.cashback_percentage || 0);
       return (
         <td>
-          <span className="money price price-sale">{currency.symbol}{(itemPrice * paidQty).toFixed(currency.decimals)}</span>
-          <span className="money price price-old">{currency.symbol}{(elm.price * paidQty).toFixed(currency.decimals)}</span>
-          <br /><span style={{ color: '#28a745', fontWeight: 'bold', fontSize: '12px' }}>🏷️ {appliedCashbackRule.cashback_percentage}% Off ({appliedCashbackRule.name})</span>
+          <span className="money price price-old">{(elm.price * paidQty).toFixed(currency.decimals)}{currency.symbol}</span>
+          <span className="money price price-sale">{(itemPrice * paidQty).toFixed(currency.decimals)}{currency.symbol}</span>
+          <br /><span style={{ color: '#28a745', fontWeight: 'bold', fontSize: '12px' }}>🏷️ {appliedCashbackRule.cashback_percentage}% Off {appliedCashbackRule.name ? `(${appliedCashbackRule.name})` : ''}</span>
         </td>
       );
     } else {

@@ -137,7 +137,7 @@ export default function CartDrawer() {
           <span className="cart-drawer-item__price money price price-sale">{(Number(elm.sale_price) * qty).toFixed(currency.decimals)}{ currency.symbol }</span>
         </span>
       );
-    } else if (appliedCashbackRule && !elm.is_gift && !elm.discount && (appliedCashbackRule.product_type === 'all' || (appliedCashbackRule.product_ids || []).includes(elm.product_id))) {
+    } else if (appliedCashbackRule && !elm.is_gift && !elm.discount && (appliedCashbackRule.product_type === 'all' || (appliedCashbackRule.product_ids || []).map(Number).includes(Number(elm.product_id)))) {
       const discounted = elm.price - (elm.price / 100 * Number(appliedCashbackRule.cashback_percentage || 0));
       return (
         <span className="d-inline-flex align-items-center flex-wrap justify-content-end">
@@ -189,7 +189,7 @@ export default function CartDrawer() {
                   <div className="cart-drawer-item__info flex-grow-1">
                     <h6 className="cart-drawer-item__title fw-normal">
                       {elm?.product_name && he.decode(elm.product_name)}
-                      {appliedCashbackRule && !elm.is_gift && !elm.discount && (appliedCashbackRule.product_type === 'all' || (appliedCashbackRule.product_ids || []).includes(elm.product_id)) && (
+                      {appliedCashbackRule && !elm.is_gift && !elm.discount && (appliedCashbackRule.product_type === 'all' || (appliedCashbackRule.product_ids || []).map(Number).includes(Number(elm.product_id))) && (
                         <span className="badge bg-success-subtle text-success ms-1" style={{ fontSize: '11px' }}>
                           {appliedCashbackRule.cashback_percentage}% Off
                         </span>

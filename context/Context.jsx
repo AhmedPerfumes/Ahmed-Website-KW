@@ -2,6 +2,7 @@
 import { allProducts } from "@/data/products";
 import React, { useEffect } from "react";
 import { useContext, useState,useReducer } from "react";
+import { usePathname } from "next/navigation";
 import { useMenu } from "./MenuContext";
 const dataContext = React.createContext();
 export const useContextElement = () => {
@@ -47,6 +48,32 @@ const cartReducer = (state, action) => {
         toastMeta: action.meta?.toast || null,
       };
     }
+    case 'SET_FOC_GIFT': {
+      const nonFocProducts = state.products.filter(
+        (p) => !(p?.is_gift && (!p?.type || p.type === 'foc'))
+      );
+      const focGiftItem = {
+        ...action.payload,
+        quantity: 1,
+        is_gift: true,
+        type: 'foc',
+      };
+      return {
+        ...state,
+        products: [...nonFocProducts, focGiftItem],
+        isProcessing: false,
+      };
+    }
+    case 'CLEAR_FOC_GIFTS': {
+      if (!state.products.some((p) => p?.is_gift && (!p?.type || p.type === 'foc'))) {
+        return state;
+      }
+      return {
+        ...state,
+        products: state.products.filter((p) => !(p?.is_gift && (!p?.type || p.type === 'foc'))),
+        isProcessing: false,
+      };
+    }
     case 'REMOVE_GIFT':
       return {
         ...state,
@@ -85,12 +112,14 @@ export default function Context({ children }) {
   const [totalPrice, setTotalPrice] = useState(0);
   const [rawSubtotal, setRawSubtotal] = useState(0);
   const [cashbackRulesContext, setCashbackRulesContext] = useState([]);
+  const [isCashbackLoaded, setIsCashbackLoaded] = useState(false);
   const [cashbackDiscountAmount, setCashbackDiscountAmount] = useState(0);
   const [appliedCashbackRule, setAppliedCashbackRule] = useState(null);
   const [freeShippingFlag, setFreeShippingFlag] = useState(false);
   const [orderDetails, setOrderDetails] = useState({});
   const [couponDataContext, setCouponDataContext] = useState(null);
   const[promotionsContext, setPromotionsContext] = useState([]);
+  const pathname = usePathname();
    const { shippingServiceCharges } = useMenu() ;
 
   useEffect(() => {
@@ -102,6 +131,8 @@ export default function Context({ children }) {
         setCashbackRulesContext(data.cashbackRules || []);
       } catch (error) {
         console.error("Failed to fetch cashback rules", error);
+      } finally {
+        setIsCashbackLoaded(true);
       }
     };
     fetchCashbackRules();
@@ -201,7 +232,7 @@ export default function Context({ children }) {
         const eligibleItems = state.products.filter((p) => {
           if (p.is_gift) return false;
           if (rule.product_type === 'group') {
-            return (rule.product_ids || []).includes(p.product_id);
+            return (rule.product_ids || []).map(Number).includes(Number(p.product_id));
           }
           return true; // 'all'
         });
@@ -323,6 +354,15 @@ export default function Context({ children }) {
     dispatch({ type: 'REMOVE_GIFT', payload: { productId, campaign } });
   };
 
+  const setFocGift = (giftProduct) => {
+    if (!giftProduct) return;
+    dispatch({ type: 'SET_FOC_GIFT', payload: giftProduct });
+  };
+
+  const clearFocGifts = () => {
+    dispatch({ type: 'CLEAR_FOC_GIFTS' });
+  };
+
   const removeProduct = (productId) => {
     if (state.isProcessing) return;
     dispatch({ type: 'SET_PROCESSING', payload: true });
@@ -342,7 +382,7 @@ export default function Context({ children }) {
   };
 
   const isAddedToCartProducts = (id) => {
-    return state.products.some((elm) => elm.product_id === id);
+    return state.products.some((elm) => elm.product_id === id && !elm.is_gift);
   };
 
   const toggleWishlist = (id) => {
@@ -379,7 +419,13 @@ export default function Context({ children }) {
     try {
       const items = JSON.parse(localStorage.getItem("cartList"));
       if (Array.isArray(items)) {
-        dispatch({ type: 'SET_PRODUCTS', payload: items });
+        const isCheckoutRoute =
+          typeof window !== "undefined" &&
+          window.location.pathname.includes("/shop-checkout");
+        const sanitizedItems = isCheckoutRoute
+          ? items
+          : items.filter((item) => !(item?.is_gift && (!item?.type || item.type === "foc")));
+        dispatch({ type: 'SET_PRODUCTS', payload: sanitizedItems });
       } else {
         dispatch({ type: 'SET_PRODUCTS', payload: [] });
       }
@@ -387,6 +433,14 @@ export default function Context({ children }) {
       dispatch({ type: 'SET_PRODUCTS', payload: [] });
     }
   }, []);
+
+  // Ensure FOC products are removed whenever the user is outside the checkout page
+  useEffect(() => {
+    const isCheckoutPage = pathname?.includes("/shop-checkout");
+    if (!isCheckoutPage && state.products.some((p) => p?.is_gift && (!p?.type || p.type === "foc"))) {
+      dispatch({ type: "CLEAR_FOC_GIFTS" });
+    }
+  }, [pathname, state.products]);
 
   useEffect(() => {
     localStorage.setItem("cartList", JSON.stringify(state.products));
@@ -425,9 +479,12 @@ export default function Context({ children }) {
     promotionsContext,      // Added so the app can read active promotions
     setPromotionsContext  ,  // Added so the app can set active promotions
     cashbackRulesContext,
+    isCashbackLoaded,
     cashbackDiscountAmount,
     appliedCashbackRule,
-    removeGiftFromCart
+    removeGiftFromCart,
+    setFocGift,
+    clearFocGifts
   };
   return (
     <dataContext.Provider value={contextElement}>

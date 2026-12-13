@@ -13,7 +13,7 @@ export default function CartDrawer() {
   const { isLoading: isMenuLoading, error: isMenuError, currency } = useMenu();
   // const locale = useLocale();
   const [error, setError] = useState(null);
-  const { cartProducts, setCartProducts, totalPrice } = useContextElement();
+  const { cartProducts, setCartProducts, totalPrice, appliedCashbackRule } = useContextElement();
   const pathname = usePathname();
   const closeCart = () => {
     document
@@ -135,6 +135,14 @@ export default function CartDrawer() {
         <span className="d-inline-flex align-items-center flex-wrap justify-content-end">
           <span className="money price price-old">{originalLine}{currency.symbol}</span>
           <span className="cart-drawer-item__price money price price-sale">{(Number(elm.sale_price) * qty).toFixed(currency.decimals)}{ currency.symbol }</span>
+        </span>
+      );
+    } else if (appliedCashbackRule && !elm.is_gift && !elm.discount && (appliedCashbackRule.product_type === 'all' || (appliedCashbackRule.product_ids || []).map(Number).includes(Number(elm.product_id)))) {
+      const discounted = elm.price - (elm.price / 100 * Number(appliedCashbackRule.cashback_percentage || 0));
+      return (
+        <span className="d-inline-flex align-items-center flex-wrap justify-content-end">
+          <span className="money price price-old">{originalLine}{currency.symbol}</span>
+          <span className="cart-drawer-item__price money price price-sale">{(discounted * qty).toFixed(currency.decimals)}{ currency.symbol }</span>
         </span>
       );
     } else {

@@ -8,7 +8,7 @@ import Link from "next/link";
 import Pagination1 from "../common/Pagination1";
 
 export default function OrderCompleted() {
-  const { cartProducts, totalPrice, freeShippingFlag, orderDetails, setCartProducts, setOrderDetails } = useContextElement();
+  const { cartProducts, totalPrice, freeShippingFlag, orderDetails, setCartProducts, setOrderDetails, appliedCashbackRule } = useContextElement();
   const { shippingServiceCharges, vatTax, isLoading: isMenuLoading, error: isMenuError, currency } = useMenu();
   // console.log('...', freeShippingFlag);
   const [showDate, setShowDate] = useState(false);
@@ -178,7 +178,51 @@ export default function OrderCompleted() {
           <span className="money price price-sale">{(itemPrice * qty).toFixed(currency.decimals)}{currency.symbol}</span>
         </td>
       );
+    } else if (
+      appliedCashbackRule &&
+      Number(appliedCashbackRule.cashback_percentage || 0) > 0 &&
+      !elm.is_gift &&
+      !elm.discount &&
+      (appliedCashbackRule.product_type === "all" ||
+        (appliedCashbackRule.product_ids || []).map(Number).includes(Number(elm.product_id ?? elm.id)))
+    ) {
+      const pct = Number(appliedCashbackRule.cashback_percentage);
+      const itemPrice = unitPrice - (unitPrice / 100) * pct;
+      return (
+        <td>
+          <span className="money price price-old">{originalTotal}{currency.symbol}</span>
+          <span className="money price price-sale">{(itemPrice * qty).toFixed(currency.decimals)}{currency.symbol}</span>
+          <br /><span style={{ color: '#28a745', fontWeight: 'bold', fontSize: '12px' }}>🏷️ {pct}% Off {appliedCashbackRule.name ? `(${appliedCashbackRule.name})` : ''}</span>
+        </td>
+      );
     } else {
+      const paidItems = (orderDetails?.products || []).filter((p) => !p.is_gift);
+      const hasExplicitDiscounts = paidItems.some(
+        (p) =>
+          p.discount ||
+          Number(p.discount_percent) > 0 ||
+          Number(p.discount_amount) > 0 ||
+          (p.coupon && Number(p.coupon.value) > 0) ||
+          (p.sale_price && Number(p.sale_price) > 0 && Number(p.sale_price) < Number(p.price))
+      );
+      const rawPaidTotal = paidItems.reduce(
+        (sum, p) => sum + Number(p.price || 0) * Number(p.qty || p.quantity || 1),
+        0
+      );
+      const orderSubTotal = Number(orderDetails?.sub_total || 0);
+
+      if (!hasExplicitDiscounts && rawPaidTotal > 0 && orderSubTotal > 0 && rawPaidTotal > orderSubTotal) {
+        const inferredPct = Number((((rawPaidTotal - orderSubTotal) / rawPaidTotal) * 100).toFixed(2));
+        const discountedUnit = unitPrice - (unitPrice / 100) * inferredPct;
+        return (
+          <td>
+            <span className="money price price-old">{originalTotal}{currency.symbol}</span>
+            <span className="money price price-sale">{(discountedUnit * qty).toFixed(currency.decimals)}{currency.symbol}</span>
+            <br /><span style={{ color: '#28a745', fontWeight: 'bold', fontSize: '12px' }}>🏷️ {inferredPct}% Off</span>
+          </td>
+        );
+      }
+
       return <td>{originalTotal}{ currency.symbol }</td>;
     }
   };
