@@ -7,6 +7,8 @@ import Image from "next/image";
 import { useLocale } from "next-intl";
 import { useMenu } from '../../context/MenuContext';
 import Pagination1 from "../common/Pagination1";
+import he from "he";
+import ComplimentaryGiftBanner from "./ComplimentaryGiftBanner";
 
 export default function Cart() {
   const { shippingServiceCharges, vatTax, isLoading: isMenuLoading, error: isMenuError, currency } = useMenu();
@@ -47,7 +49,7 @@ export default function Cart() {
       setError(null);
 
       const items = [...cartProducts];
-      const itemIndex = items.findIndex((elm) => elm.product_id == id);
+      const itemIndex = items.findIndex((elm) => elm.product_id == id && !elm.is_gift);
 
       if (itemIndex !== -1) {
         items[itemIndex] = {
@@ -66,7 +68,7 @@ export default function Cart() {
     }
   };
   const removeItem = async(id) => {
-    setCartProducts((pre) => [...pre.filter((elm) => elm.product_id != id)]);
+    setCartProducts((pre) => [...pre.filter((elm) => !(elm.product_id == id && !elm.is_gift))]);
   };
 
   const [checkboxes, setCheckboxes] = useState({
@@ -147,7 +149,9 @@ export default function Cart() {
     if (elm?.is_gift) {
       return (
         <span className="shopping-cart__subtotal">
-          <span className="money price price-old">{originalLine}{currency.symbol}</span>
+          {Number(elm.price) > 0 && (
+            <span className="money price price-old">{originalLine}{currency.symbol}</span>
+          )}
           <span className="money price price-sale">{(0).toFixed(currency.decimals)}{currency.symbol}</span>
         </span>
       );
@@ -190,7 +194,9 @@ export default function Cart() {
     if (elm?.is_gift) {
       return (
         <span className="shopping-cart__product-price">
-          <span className="money price price-old">{originalUnit}{currency.symbol}</span>
+          {Number(elm.price) > 0 && (
+            <span className="money price price-old">{originalUnit}{currency.symbol}</span>
+          )}
           <span className="money price price-sale">{(0).toFixed(currency.decimals)}{currency.symbol}</span>
         </span>
       );
@@ -229,6 +235,8 @@ export default function Cart() {
   };
 
   return (
+    <>
+    <ComplimentaryGiftBanner locale={locale} />
     <div className="shopping-cart" style={{ minHeight: "calc(100vh - 300px)" }}>
       <div className="cart-table__wrapper">
         {cartProducts.length ? (
@@ -261,11 +269,14 @@ export default function Cart() {
                     </td>
                     <td>
                       <div className="shopping-cart__product-item__detail">
-                        <h4>{elm.product_name}</h4>
-                        {/* <ul className="shopping-cart__product-item__options">
-                          <li>Color: Yellow</li>
-                          <li>Size: L</li>
-                        </ul> */}
+                        <h4>
+                          {elm?.product_name ? he.decode(elm.product_name) : ""}
+                          {elm?.is_gift && (
+                            <span className="cart-gift-tag ms-2">
+                              {locale === "ar" ? "هدية مجانية" : "Complimentary"}
+                            </span>
+                          )}
+                        </h4>
                       </div>
                     </td>
                     <td>
@@ -307,21 +318,23 @@ export default function Cart() {
                       
                     </td>
                     <td>
-                      <a
-                        onClick={() => removeItem(elm.product_id)}
-                        className="remove-cart"
-                      >
-                        <svg
-                          width="10"
-                          height="10"
-                          viewBox="0 0 10 10"
-                          fill="#767676"
-                          xmlns="http://www.w3.org/2000/svg"
+                      {!elm?.is_gift && (
+                        <a
+                          onClick={() => removeItem(elm.product_id)}
+                          className="remove-cart"
                         >
-                          <path d="M0.259435 8.85506L9.11449 0L10 0.885506L1.14494 9.74056L0.259435 8.85506Z" />
-                          <path d="M0.885506 0.0889838L9.74057 8.94404L8.85506 9.82955L0 0.97449L0.885506 0.0889838Z" />
-                        </svg>
-                      </a>
+                          <svg
+                            width="10"
+                            height="10"
+                            viewBox="0 0 10 10"
+                            fill="#767676"
+                            xmlns="http://www.w3.org/2000/svg"
+                          >
+                            <path d="M0.259435 8.85506L9.11449 0L10 0.885506L1.14494 9.74056L0.259435 8.85506Z" />
+                            <path d="M0.885506 0.0889838L9.74057 8.94404L8.85506 9.82955L0 0.97449L0.885506 0.0889838Z" />
+                          </svg>
+                        </a>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -465,5 +478,6 @@ export default function Cart() {
         ""
       )}
     </div>
+    </>
   );
 }

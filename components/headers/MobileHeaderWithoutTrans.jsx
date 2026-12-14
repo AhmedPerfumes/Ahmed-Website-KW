@@ -1,5 +1,8 @@
 "use client";
 import { currencyOptions, languageOptions } from "@/data/footer";
+import { slideData1000 } from "@/data/heroslides";
+import { Autoplay, EffectFade, Navigation } from "swiper/modules";
+import { Swiper, SwiperSlide } from "swiper/react";
 
 import { socialLinks } from "@/data/socials";
 
@@ -84,12 +87,53 @@ export default function MobileHeader() {
     return cleanedStr;
   }
 
+  const swiperOptions = {
+    autoplay: {
+      delay: 5000,
+      disableOnInteraction: false,
+    },
+    modules: [Autoplay, Navigation, EffectFade],
+    pagination: false,
+    slidesPerView: 1,
+    effect: "fade",
+    fadeEffect: {
+      crossFade: true,
+    },
+    loop: true,
+  };
+
   return (
-    <div
-      className={`header-mobile header_sticky ${
-        scrollDirection == "up" ? "header_sticky-active" : "position-absolute"
-      } `}
-    >
+    <>
+      <Swiper
+        className="swiper-container js-swiper-slider slideshow type4 slideshow-navigation-white-sm swiper-container-fade swiper-container-initialized swiper-container-horizontal swiper-container-pointer-events bg-black d-lg-none"
+        {...swiperOptions}
+        style={{ height: "2.5rem" }}
+      >
+        {slideData1000.map((elm, i) => (
+          <SwiperSlide
+            key={i}
+            style={{
+              textTransform: "uppercase",
+              fontSize: "11px",
+            }}
+            className="swiper-slide text-center"
+          >
+            <div className="slideshow-text container position-absolute start-50 top-50 translate-middle w-100 px-2">
+              <Link
+                href="#"
+                className="animate animate_fade animate_btt animate_delay-5 lh-2rem text-white d-inline-block text-truncate mw-100"
+              >
+                {elm.description.split(" ").slice(0, 13).join(" ")}
+              </Link>
+            </div>
+          </SwiperSlide>
+        ))}
+      </Swiper>
+      <div
+        className={`header-mobile header_sticky ${
+          scrollDirection == "up" ? "header_sticky-active" : "position-relative"
+        } `}
+      >
       <div className="container d-flex align-items-center h-100">
         <Link className="mobile-nav-activator d-block position-relative" href="#">
           <svg
@@ -275,5 +319,6 @@ export default function MobileHeader() {
       </nav>
       {/* <!-- /.navigation --> */}
     </div>
+    </>
   );
 }

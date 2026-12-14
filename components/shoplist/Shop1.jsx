@@ -21,6 +21,7 @@ import Slider from "rc-slider";
 
 import { useLocale, useTranslations } from 'next-intl';
 import { useMenu } from '@/context/MenuContext';
+import ProductCardPromoTags from "@/components/common/ProductCardPromoTags";
 
 export default function Shop1({ search }) {
   const { isLoading: isMenuLoading, error: isMenuError, currency } = useMenu();
@@ -415,24 +416,6 @@ export default function Shop1({ search }) {
                           // ))
                         }
                       </Link>
-                      {elm?.label_name && (
-                        <div style={{ backgroundColor: elm.label_color }} className="product-label text-uppercase text-white top-0 left-0 mt-2 mx-2">
-                          {elm?.label_name}
-                        </div>
-                      )}
-                      {elm.product_qty <= 0 ? (
-                        <div style={{ backgroundColor: '#dc3545' }} className="product-label text-uppercase text-white top-0 left-0 mt-2 mx-2">
-                          Out Of Stock
-                        </div>
-                      ) : (
-                        elm.discount && (
-                          <div style={{ backgroundColor: '#198754' }} className="product-label text-uppercase text-white top-0 left-0 mt-2 mx-2">
-                            {elm.discount.discount_type === "percent"
-                              ? `Sale ${elm.discount.value}%`
-                              : "Sale"}
-                          </div>
-                        )
-                      )}
                     </SwiperSlide>
                     {/* ))} */}
 
@@ -461,6 +444,7 @@ export default function Shop1({ search }) {
                       </svg>
                     </span>
                   </Swiper>
+                  <ProductCardPromoTags product={elm} locale={locale} />
                   {
                     isAddedToCartProducts(elm?.product_id) ?
                       elm.product_qty > 0 && <button

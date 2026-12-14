@@ -10,6 +10,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useMenu } from "@/context/MenuContext";
 import Link from "next/link";
 import { renderPrice } from "@/utlis/priceRenderer";
+import ProductCardPromoTags from "@/components/common/ProductCardPromoTags";
 
 function DiscountGrid({ title, onlyDiscounted = false }) {
   const { isLoading: isMenuLoading, error: isMenuError, currency } = useMenu();
@@ -141,36 +142,12 @@ function DiscountGrid({ title, onlyDiscounted = false }) {
                     ))}
                   </Swiper>
 
-                  {/* ✅ Label on top right */}
-                  {elm.label_name && (
-                    <div
-                      style={{ backgroundColor: elm.label_color }}
-                      className="product-label text-uppercase text-white top-0 left-auto right-0 mt-2 mx-2"
-                    >
-                      {elm.label_name}
-                    </div>
-                  )}
-
-                  {/* ✅ Discount or Stock Label */}
-                  {elm.product_qty <= 0 ? (
-                    <div
-                      style={{ backgroundColor: "#dc3545" }}
-                      className="product-label text-uppercase text-white top-0 left-0 mt-2 mx-2"
-                    >
-                      Out Of Stock
-                    </div>
-                  ) : (
-                    isDiscountActive && (
-                      <div
-                        style={{ backgroundColor: "#198754" }}
-                        className="product-label text-uppercase text-white top-0 left-0 mt-2 mx-2"
-                      >
-                        {elm.discount.discount_type === "percent"
-                          ? `Sale ${elm.discount.value}%`
-                          : "Sale"}
-                      </div>
-                    )
-                  )}
+                  {/* ✅ Stacked Promotion, Label & Stock Badges */}
+                  <ProductCardPromoTags
+                    product={elm}
+                    locale={locale}
+                    outOfStockText={t("Out Of Stock")}
+                  />
 
                   {/* ✅ Add to Cart Button */}
                   {elm.product_qty > 0 && (

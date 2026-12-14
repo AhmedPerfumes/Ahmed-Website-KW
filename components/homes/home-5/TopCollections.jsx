@@ -9,6 +9,7 @@ import Pagination1 from "../../common/Pagination1";
 import { useLocale } from "next-intl";
 import { useMenu } from '@/context/MenuContext';
 import Link from "next/link";
+import ProductCardPromoTags from "@/components/common/ProductCardPromoTags";
 
 export default function TopCollections({ categoryId,title,category,sub_category}) {
 
@@ -165,25 +166,7 @@ export default function TopCollections({ categoryId,title,category,sub_category}
                         )}
                       </Link>
 
-                      {elm?.label_name && (
-                        <div style={{ backgroundColor: elm.label_color }} className="product-label text-white right-0 top-0 left-auto mt-2 mx-2">
-                          {elm.label_name}
-                        </div>
-                      )}
-
-        {elm.product_qty <= 0 ? (
-                        <div style={{ backgroundColor: '#dc3545' }} className="product-label text-uppercase text-white top-0 left-0 mt-2 mx-2">
-                          {t("Out Of Stock")}
-                        </div>
-                      ) : (
-                        elm.discount && (
-                          <div style={{ backgroundColor: '#198754' }} className="product-label text-uppercase text-white top-0 left-0 mt-2 mx-2">
-                            {elm.discount.discount_type === "percent"
-                              ? `Sale ${elm.discount.value}%`
-                              : "Sale"}
-                          </div>
-                        )
-                      )}
+                      <ProductCardPromoTags product={elm} locale={locale} />
 
                       {elm.product_qty > 0 && (
                         <button

@@ -10,6 +10,8 @@ import "swiper/css/pagination";
 import { Discount } from '@mui/icons-material';
 import { useUser } from "@/context/UserContext";
 import { useMenu } from '@/context/MenuContext';
+import { useLocale } from 'next-intl';
+import ComplimentaryGiftBanner from '@/components/shopCartandCheckout/ComplimentaryGiftBanner';
 
 const swiperOptions = {
   autoplay: false,
@@ -183,73 +185,31 @@ const swiperOptions = {
 const FreeGiftFeature = ({ couponData }) => {
   const {
     cartProducts,
-    totalPrice,
+    focThresholds,
     isCashbackLoaded,
+    isFocLoaded,
+    promoProgress,
     setFocGift,
-    clearFocGifts,
   } = useContextElement();
+  const locale = useLocale();
   const [selectedGift, setSelectedGift] = useState(null);
-  const [thresholds, setThresholds] = useState([]);
-  const [loading, setLoading] = useState(true);
 
-  const { currency } = useMenu();
+  const paidProducts = cartProducts.filter((item) => !item?.is_gift);
+  const foc = promoProgress?.foc;
+  const activeThreshold = foc?.activeThreshold || null;
+  const thresholds = focThresholds || [];
 
-  // Paid products in cart (excluding gifts)
-  const paidProducts = cartProducts.filter((item) => !item.is_gift);
-
-  // FOC threshold is evaluated AFTER all discounts (totalPrice in Context already reflects
-  // product discounts, BOGO free units, coupons, and Buy 2 Get 20% OFF / cashback discounts).
-  const discountedOrderTotal = Number(totalPrice || 0);
-
-  // Active threshold based on post-discount order total
-  const activeThreshold = thresholds.find((threshold) => {
-    const min = Number(threshold.min || 0);
-    const max =
-      threshold.max !== null && threshold.max !== undefined && Number(threshold.max) > 0
-        ? Number(threshold.max)
-        : null;
-    return discountedOrderTotal >= min && (max === null || discountedOrderTotal <= max);
-  });
-
-  // Every time user lands on Checkout: clear any existing FOC gift, fetch fresh thresholds,
-  // and remove FOC gift automatically when leaving (unmounting) Checkout.
   useEffect(() => {
-    clearFocGifts();
-    setSelectedGift(null);
+    const giftInCart = cartProducts.find(
+      (item) => item?.is_gift && (!item?.type || item.type === 'foc')
+    );
+    if (giftInCart && Number(giftInCart.product_id) !== Number(selectedGift)) {
+      setSelectedGift(giftInCart.product_id);
+    } else if (!giftInCart && selectedGift !== null) {
+      setSelectedGift(null);
+    }
+  }, [cartProducts, selectedGift]);
 
-    let isMounted = true;
-    const fetchThresholds = async () => {
-      setLoading(true);
-      try {
-        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}api/freeGiftProducts`, {
-          cache: 'no-store',
-        });
-        if (!response.ok) throw new Error("Failed to fetch thresholds");
-
-        const data = await response.json();
-        if (isMounted) {
-          setThresholds(Array.isArray(data.thresholds) ? data.thresholds : []);
-        }
-      } catch (error) {
-        if (isMounted) {
-          setThresholds([]);
-        }
-      } finally {
-        if (isMounted) {
-          setLoading(false);
-        }
-      }
-    };
-
-    fetchThresholds();
-
-    return () => {
-      isMounted = false;
-      clearFocGifts();
-    };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Handle gift selection without opening CartDrawer overlay on Checkout
   const handleGiftSelect = (product) => {
     if (!product) return;
     setFocGift({
@@ -262,89 +222,19 @@ const FreeGiftFeature = ({ couponData }) => {
     setSelectedGift(product.product_id);
   };
 
-  // Synchronize FOC gift in cart once both FOC thresholds and discount rules have loaded
-  useEffect(() => {
-    if (loading || !isCashbackLoaded) return;
-
-    const giftInCart = cartProducts.find((item) => item?.is_gift && (!item?.type || item.type === 'foc'));
-
-    if (!activeThreshold || paidProducts.length === 0) {
-      if (giftInCart) {
-        clearFocGifts();
-      }
-      if (selectedGift !== null) {
-        setSelectedGift(null);
-      }
-      return;
-    }
-
-    if (activeThreshold.gifts?.length === 1) {
-      // Single gift: auto-add if not already in cart
-      const singleGift = activeThreshold.gifts[0];
-      if (!giftInCart || Number(giftInCart.product_id) !== Number(singleGift.product_id)) {
-        handleGiftSelect(singleGift);
-      } else if (Number(giftInCart.product_id) !== Number(selectedGift)) {
-        setSelectedGift(giftInCart.product_id);
-      }
-    } else if (giftInCart) {
-      // Multiple gifts: ensure the gift in cart is valid for the current threshold
-      const isValidGift = (activeThreshold.gifts || []).some(
-        (gift) => Number(gift.product_id) === Number(giftInCart.product_id)
-      );
-      if (!isValidGift) {
-        clearFocGifts();
-        setSelectedGift(null);
-      } else if (Number(giftInCart.product_id) !== Number(selectedGift)) {
-        setSelectedGift(giftInCart.product_id);
-      }
-    } else if (selectedGift !== null) {
-      setSelectedGift(null);
-    }
-  }, [activeThreshold, cartProducts, selectedGift, loading, isCashbackLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Calculate next threshold message using post-discount total
-  const getNextThresholdMessage = () => {
-    if (activeThreshold) {
-      return null;
-    }
-    const nextThreshold = thresholds.find(
-      (threshold) => discountedOrderTotal < Number(threshold.min || 0)
-    );
-    if (nextThreshold) {
-      const decimals = currency?.decimals ?? 3;
-      const symbol = currency?.symbol ? currency.symbol.trim() : 'KWD';
-      const remaining = Math.max(0, Number(nextThreshold.min) - discountedOrderTotal).toFixed(decimals);
-      const singleGiftName =
-        nextThreshold.gifts?.length === 1 && nextThreshold.gifts[0]?.product_name
-          ? he.decode(nextThreshold.gifts[0].product_name)
-          : null;
-
-      return (
-        <span className='t-subtitle' style={{ color:'#198754',fontSize: '18px', lineHeight: '1.5rem',textAlign: 'center' }}>
-          {singleGiftName
-            ? `Add ${remaining} ${symbol} more to get your FREE ${singleGiftName}!`
-            : `Add ${remaining} ${symbol} more to unlock a free gift!`}
-        </span>
-      );
-    }
-    return null;
-  };
-
   if (paidProducts.length === 0) return null;
 
-  if (loading || !isCashbackLoaded) return <></>;
+  if (!isFocLoaded || !isCashbackLoaded) return <></>;
 
   return (
-    <div className="my-4 px-4">
+    <div className="my-3">
       {activeThreshold ? (
         <div>
           {activeThreshold.gifts.length === 1 ? (
-            // Render single gift card
-            <h4 className="font-bold mb-4">
-              <span className='t-subtitle' style={{ color:'#198754',fontSize: '18px', lineHeight: '1.5rem',textAlign: 'center' }}>
-                {thresholds.length > 0 && activeThreshold.name} :- You've Earned a Free Gift!
-              </span>
-            </h4>
+            <ComplimentaryGiftBanner
+              locale={locale}
+              gift={activeThreshold.gifts[0]}
+            />
           ) : (
             // Render Swiper for multiple gifts
             <>
@@ -432,7 +322,7 @@ const FreeGiftFeature = ({ couponData }) => {
           )}
         </div>
       ) : (
-        <p className="text-lg">{getNextThresholdMessage()}</p>
+        <ComplimentaryGiftBanner locale={locale} />
       )}
     </div>
   );

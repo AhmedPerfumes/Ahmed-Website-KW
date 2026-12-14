@@ -8,6 +8,7 @@ import he from 'he';
 import { useLocale } from "next-intl";
 import { useMenu } from '../../context/MenuContext';
 import VideoPanel from "../VideoPanel";
+import CartPromoProgressBars from "./CartPromoProgressBars";
 
 export default function CartDrawer() {
   const { isLoading: isMenuLoading, error: isMenuError, currency } = useMenu();
@@ -84,7 +85,7 @@ export default function CartDrawer() {
     }
   };
   const removeItem = (id) => {
-    setCartProducts((pre) => [...pre.filter((elm) => elm.product_id != id)]);
+    setCartProducts((pre) => [...pre.filter((elm) => !(elm.product_id == id && !elm.is_gift))]);
   };
   useEffect(() => {
     closeCart();
@@ -106,8 +107,10 @@ export default function CartDrawer() {
 
     if (elm?.is_gift) {
       return (
-        <span className="d-inline-flex align-items-center flex-wrap justify-content-end">
-          <span className="money price price-old">{originalLine}{currency.symbol}</span>
+        <span className="d-inline-flex align-items-center flex-wrap justify-content-end gap-1">
+          {Number(elm.price) > 0 && (
+            <span className="money price price-old">{originalLine}{currency.symbol}</span>
+          )}
           <span className="cart-drawer-item__price money price price-sale">{(0).toFixed(currency.decimals)}{currency.symbol}</span>
         </span>
       );
@@ -189,6 +192,11 @@ export default function CartDrawer() {
                   <div className="cart-drawer-item__info flex-grow-1">
                     <h6 className="cart-drawer-item__title fw-normal">
                       {elm?.product_name && he.decode(elm.product_name)}
+                      {elm?.is_gift && (
+                        <span className="cart-gift-tag ms-1">
+                          {locale === "ar" ? "هدية مجانية" : "Complimentary"}
+                        </span>
+                      )}
                       {appliedCashbackRule && !elm.is_gift && !elm.discount && (appliedCashbackRule.product_type === 'all' || (appliedCashbackRule.product_ids || []).map(Number).includes(Number(elm.product_id))) && (
                         <span className="badge bg-success-subtle text-success ms-1" style={{ fontSize: '11px' }}>
                           {appliedCashbackRule.cashback_percentage}% Off
@@ -235,10 +243,12 @@ export default function CartDrawer() {
                     </div>
                   </div>
 
-                  <button
-                    onClick={() => removeItem(elm.product_id)}
-                    className="btn-close-xs position-absolute top-0 end-0 js-cart-item-remove"
-                  ></button>
+                  {!elm?.is_gift && (
+                    <button
+                      onClick={() => removeItem(elm.product_id)}
+                      className="btn-close-xs position-absolute top-0 end-0 js-cart-item-remove"
+                    ></button>
+                  )}
                 </div>
                 <hr className="cart-drawer-divider" />
               </React.Fragment>
@@ -248,66 +258,13 @@ export default function CartDrawer() {
            
           </div>
         ) : (
-          <div className="fs-18 mt-5 px-5">
+          <div className="fs-18 mt-5 px-5 flex-grow-1">
             Your cart is empty. Start shopping!
           </div>
         )}
-        <div className="cart-drawer-actions position-absolute start-0 bottom-0 w-100">
-        {/* <Image
-          loading="lazy"
-          src={"/assets/images/home/demo8/square banner final.jpg"}
-          width={200}
-          height={200}
-          alt="image"
-        /> */}
-        {/* <div className="d-flex-column justify-content-center d-none d-md-flex">
-          <VideoPanel src="/assets/videos/popup video.mp4" section='popup'/>
-        </div>
-        <div className="d-flex-column justify-content-center d-flex d-md-none">
-          <VideoPanel src="/assets/videos/popup video.mp4" section='sm_popup'/>
-        </div> */}
-        <div className="free-shipping-progress mt-3">
-              {totalPrice < freeShippingThreshold ? (
-                <div>
-                  <p>
-                    Spend {(freeShippingThreshold - totalPrice).toFixed(currency.decimals)}{ currency.symbol } more to get free
-                    shipping! ⛟
-                  </p>
-                  <div className="progress">
-                    <div
-                      className="progress-bar"
-                      role="progressbar"
-                      style={{ width: `${progressPercentage}%` }}
-                      aria-valuenow={progressPercentage}
-                      aria-valuemin="0"
-                      aria-valuemax="100"
-                    ></div>
-                  </div>
-                </div>
-              ) : (
-                <h4 className="success">☆ Congratulations! You qualify for free shipping!</h4>
-              )}
-        </div>
-           {/* {
-            (() => {
-              // Only count non-excluded products
-              const regularProducts = cartProducts.filter((item) => item.category_name && !['gift sets', 'collections'].includes(item.category_name.toLowerCase()));
-              const regularQuantity = regularProducts.reduce((total, item) => total + item.quantity, 0);
-              const hasRegularProducts = regularProducts.length > 0;
-              const hasBogoActive = cartProducts.some((item) => item.bogo_free_qty && item.bogo_free_qty > 0);
-              
-              return (hasBogoActive || regularQuantity > 3) && hasRegularProducts ? (
-                <div style={{ backgroundColor: "#d4edda", border: "1px solid #28a745", borderRadius: "4px", padding: "12px 16px", marginBottom: "12px", color: "#155724", fontSize: "14px", fontWeight: "500", textAlign: "center" }}>
-                  ✓ <strong>Your buy 3 get 1 offer will be applied on Checkout!</strong>
-                </div>
-              ) : regularQuantity === 3 && hasRegularProducts ? (
-                <div style={{ backgroundColor: "#fff3cd", border: "1px solid #ffc107", borderRadius: "4px", padding: "12px 16px", marginBottom: "12px", color: "#856404", fontSize: "14px", fontWeight: "500", textAlign: "center" }}>
-                  🎁 <strong>Great! You're one step away!</strong> Add one more product to your cart to get 1 product FREE with our Buy 3 Get 1 Free offer!
-                </div>
-              ) : null;
-            })()
-          } */}
-          <hr className="cart-drawer-divider" />
+        <div className="cart-drawer-actions w-100">
+          <CartPromoProgressBars locale={locale} />
+          <hr className="cart-drawer-divider my-2" />
           <div className="d-flex justify-content-between">
             <h6 className="fs-base fw-medium">SUBTOTAL:</h6>
             <span className="cart-subtotal fw-medium">{totalPrice.toFixed(currency.decimals)}{ currency.symbol }</span>

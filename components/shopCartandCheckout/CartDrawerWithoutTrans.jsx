@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 import he from 'he';
 import { useMenu } from '../../context/MenuContext';
 import Pagination1 from "../common/Pagination1";
+import CartPromoProgressBars from "./CartPromoProgressBars";
 // import { useLocale } from "next-intl";
 
 export default function CartDrawer() {
@@ -84,7 +85,7 @@ export default function CartDrawer() {
     }
   };
   const removeItem = (id) => {
-    setCartProducts((pre) => [...pre.filter((elm) => elm.product_id != id)]);
+    setCartProducts((pre) => [...pre.filter((elm) => !(elm.product_id == id && !elm.is_gift))]);
   };
   useEffect(() => {
     closeCart();
@@ -106,8 +107,10 @@ export default function CartDrawer() {
 
     if (elm?.is_gift) {
       return (
-        <span className="d-inline-flex align-items-center flex-wrap justify-content-end">
-          <span className="money price price-old">{originalLine}{currency.symbol}</span>
+        <span className="d-inline-flex align-items-center flex-wrap justify-content-end gap-1">
+          {Number(elm.price) > 0 && (
+            <span className="money price price-old">{originalLine}{currency.symbol}</span>
+          )}
           <span className="cart-drawer-item__price money price price-sale">{(0).toFixed(currency.decimals)}{currency.symbol}</span>
         </span>
       );
@@ -189,51 +192,53 @@ export default function CartDrawer() {
                   <div className="cart-drawer-item__info flex-grow-1">
                     <h6 className="cart-drawer-item__title fw-normal">
                       {elm?.product_name && he.decode(elm.product_name)}
+                      {elm?.is_gift && (
+                        <span className="cart-gift-tag ms-1">Complimentary</span>
+                      )}
                     </h6>
-                    {/* <p className="cart-drawer-item__option text-secondary">
-                      Color: Yellow
-                    </p>
-                    <p className="cart-drawer-item__option text-secondary">
-                      Size: L
-                    </p> */}
                     <div className="d-flex align-items-center justify-content-between mt-1">
-                      <div className="qty-control position-relative">
-                        <input
-                          type="number"
-                          name="quantity"
-                          onChange={(e) =>
-                            setQuantity(elm.product_id, e.target.value / 1, elm.product_qty, elm?.maximum_order_quantity)
-                          }
-                          value={elm.quantity}
-                          min="1"
-                          className="qty-control__number border-0 text-center"
-                          readOnly
-                        />
-                        <div
-                          onClick={() => {
-                            setQuantity(elm.product_id, elm.quantity - 1, elm.product_qty, elm?.maximum_order_quantity);
-                          }}
-                          className="qty-control__reduce text-start"
-                        >
-                          -
+                      {!elm?.is_gift ? (
+                        <div className="qty-control position-relative">
+                          <input
+                            type="number"
+                            name="quantity"
+                            onChange={(e) =>
+                              setQuantity(elm.product_id, e.target.value / 1, elm.product_qty, elm?.maximum_order_quantity)
+                            }
+                            value={elm.quantity}
+                            min="1"
+                            className="qty-control__number border-0 text-center"
+                            readOnly
+                          />
+                          <div
+                            onClick={() => {
+                              setQuantity(elm.product_id, elm.quantity - 1, elm.product_qty, elm?.maximum_order_quantity);
+                            }}
+                            className="qty-control__reduce text-start"
+                          >
+                            -
+                          </div>
+                          <div
+                            onClick={() => setQuantity(elm.product_id, elm.quantity + 1, elm.product_qty, elm?.maximum_order_quantity)}
+                            className="qty-control__increase text-end"
+                          >
+                            +
+                          </div>
                         </div>
-                        <div
-                          onClick={() => setQuantity(elm.product_id, elm.quantity + 1, elm.product_qty, elm?.maximum_order_quantity)}
-                          className="qty-control__increase text-end"
-                        >
-                          +
-                        </div>
-                      </div>
+                      ) : (
+                        1
+                      )}
 
-                        {subTotalPrice(elm)}
-                      
+                      {subTotalPrice(elm)}
                     </div>
                   </div>
 
-                  <button
-                    onClick={() => removeItem(elm.product_id)}
-                    className="btn-close-xs position-absolute top-0 end-0 js-cart-item-remove"
-                  ></button>
+                  {!elm?.is_gift && (
+                    <button
+                      onClick={() => removeItem(elm.product_id)}
+                      className="btn-close-xs position-absolute top-0 end-0 js-cart-item-remove"
+                    ></button>
+                  )}
                 </div>
                 <hr className="cart-drawer-divider" />
               </React.Fragment>
@@ -243,35 +248,14 @@ export default function CartDrawer() {
            
           </div>
         ) : (
-          <div className="fs-18 mt-5 px-5">
+          <div className="fs-18 mt-5 px-5 flex-grow-1">
             Your cart is empty. Start shopping!
           </div>
         )}
         
-        <div className="cart-drawer-actions position-absolute start-0 bottom-0 w-100">
-        {/* <div className="free-shipping-progress mt-3">
-              {totalPrice < freeShippingThreshold ? (
-                <div>
-                  <p>
-                    Spend {(freeShippingThreshold - totalPrice).toFixed(currency.decimals)}{ currency.symbol} more to get free
-                    shipping! ⛟
-                  </p>
-                  <div className="progress">
-                    <div
-                      className="progress-bar"
-                      role="progressbar"
-                      style={{ width: `${progressPercentage}%` }}
-                      aria-valuenow={progressPercentage}
-                      aria-valuemin="0"
-                      aria-valuemax="100"
-                    ></div>
-                  </div>
-                </div>
-              ) : (
-                <h4 className="success">☆ Congratulations! You qualify for free shipping!</h4>
-              )}
-            </div> */}
-          <hr className="cart-drawer-divider" />
+        <div className="cart-drawer-actions w-100">
+          <CartPromoProgressBars locale="en" />
+          <hr className="cart-drawer-divider my-2" />
           <div className="d-flex justify-content-between">
             <h6 className="fs-base fw-medium">SUBTOTAL:</h6>
             <span className="cart-subtotal fw-medium">{totalPrice.toFixed(currency.decimals)}{ currency.symbol }</span>
