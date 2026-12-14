@@ -104,6 +104,26 @@ const cartReducer = (state, action) => {
   }
 };
 
+const isProductDiscountActiveInGST = (discount, currentDateTimeStr) => {
+  if (!discount) return false;
+  if (discount.start_date && new Date(currentDateTimeStr) < new Date(discount.start_date)) {
+    return false;
+  }
+  if (discount.end_date && new Date(currentDateTimeStr) > new Date(discount.end_date)) {
+    return false;
+  }
+  return true;
+};
+
+const isProductInCashbackRule = (rule, product) => {
+  if (!rule || !product || product.is_gift) return false;
+  const pid = Number(product.product_id ?? product.id);
+  if (!Number.isFinite(pid) || pid <= 0) return false;
+  const productType = String(rule.product_type || "").trim().toLowerCase();
+  if (productType === "all") return true;
+  return Array.isArray(rule.product_ids) && rule.product_ids.map(Number).includes(pid);
+};
+
 export default function Context({ children }) {
  const [state, dispatch] = useReducer(cartReducer, {
     products: [],
@@ -129,7 +149,9 @@ export default function Context({ children }) {
   useEffect(() => {
     const fetchCashbackRules = async () => {
       try {
-        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}api/cashbackRules`);
+        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}api/cashbackRules`, {
+          cache: "no-store",
+        });
         if (!response.ok) return;
         const data = await response.json();
         setCashbackRulesContext(data.cashbackRules || []);
@@ -160,7 +182,9 @@ export default function Context({ children }) {
 
     const fetchBogoPromotions = async () => {
       try {
-        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}api/bogoProducts`);
+        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}api/bogoProducts`, {
+          cache: "no-store",
+        });
         if (!response.ok) return;
         const data = await response.json();
         const validPromotions = (data.bogoProducts || [])
@@ -274,13 +298,9 @@ export default function Context({ children }) {
 
     if (cashbackRulesContext && cashbackRulesContext.length > 0) {
       for (const rule of cashbackRulesContext) {
-        const eligibleItems = state.products.filter((p) => {
-          if (p.is_gift) return false;
-          if (rule.product_type === 'group') {
-            return (rule.product_ids || []).map(Number).includes(Number(p.product_id));
-          }
-          return true; // 'all'
-        });
+        const eligibleItems = state.products.filter((p) =>
+          isProductInCashbackRule(rule, p)
+        );
 
         const eligibleQty = eligibleItems.reduce((acc, p) => {
           const bogoFreeQty = Number(p?.bogo_free_qty || 0);
@@ -292,9 +312,9 @@ export default function Context({ children }) {
           matchingRule = rule;
           const percent = Number(rule.cashback_percentage);
 
-          // Calculate subtotal of eligible items that do not have individual discounts
+          // Calculate subtotal of eligible items that do not already have their own active product discount
           const eligibleSubtotal = eligibleItems.reduce((acc, p) => {
-            if (p.discount) return acc;
+            if (isProductDiscountActiveInGST(p.discount, current_date_time)) return acc;
             const bogoFreeQty = Number(p?.bogo_free_qty || 0);
             const paidQty = Math.max(0, Number(p?.quantity || 0) - bogoFreeQty);
             const basePrice = Number(p?.price || 0);
@@ -543,12 +563,9 @@ export default function Context({ children }) {
     let discountProgress = { hasRule: false };
     if (primaryDiscountRule) {
       const minQty = Math.max(1, Number(primaryDiscountRule.min_qty || 1));
-      const eligibleItems = paidProducts.filter((p) => {
-        if (primaryDiscountRule.product_type === "group") {
-          return (primaryDiscountRule.product_ids || []).map(Number).includes(Number(p.product_id));
-        }
-        return true;
-      });
+      const eligibleItems = paidProducts.filter((p) =>
+        isProductInCashbackRule(primaryDiscountRule, p)
+      );
       const eligibleQty = eligibleItems.reduce((acc, p) => {
         const bogoFreeQty = Number(p?.bogo_free_qty || 0);
         return acc + Math.max(0, Number(p?.quantity || 0) - bogoFreeQty);

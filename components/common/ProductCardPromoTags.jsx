@@ -96,19 +96,20 @@ export default function ProductCardPromoTags({
     }
 
     // 2. Check Quantity / Subtotal Percentage Discount rules (e.g. "Buy 2 Get 20% OFF")
-    // Individual discounted items are excluded from cashback/subtotal % discount in Context.jsx
     if (
-      !discountActive &&
       Array.isArray(cashbackRulesContext) &&
       cashbackRulesContext.length > 0
     ) {
       const matchingRule = cashbackRulesContext.find((rule) => {
         const pct = Number(rule?.cashback_percentage || 0);
         if (pct <= 0) return false;
-        if (rule?.product_type === "group") {
+        const productType = String(rule?.product_type || "")
+          .trim()
+          .toLowerCase();
+        if (productType !== "all") {
           return (rule?.product_ids || []).map(Number).includes(productId);
         }
-        return true; // 'all'
+        return true;
       });
 
       if (matchingRule) {
@@ -130,7 +131,6 @@ export default function ProductCardPromoTags({
     product,
     productId,
     isOutOfStock,
-    discountActive,
     promotionsContext,
     cashbackRulesContext,
     isAr,

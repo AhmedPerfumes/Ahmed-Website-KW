@@ -116,23 +116,25 @@ export default function CartDrawer() {
       );
     }
 
-    if(elm?.discount) {
-      if(new Date(current_date_time) >= new Date(elm.discount.start_date) && new Date(current_date_time) <= new Date(elm.discount.end_date)) {
-        const discountedUnit =
-          elm.discount.discount_type === "amount"
-            ? (elm.discount.final_price != null
-                ? Number(elm.discount.final_price)
-                : Math.max(0, Number(elm.price) - Number(elm.discount.value || 0)))
-            : Number(elm.price) - (Number(elm.price) / 100) * Number(elm.discount.value || 0);
-        return (
-          <span className="d-inline-flex align-items-center flex-wrap justify-content-end">
-            <span className="money price price-old">{originalLine}{currency.symbol}</span>
-            <span className="cart-drawer-item__price money price price-sale">{(discountedUnit * qty).toFixed(currency.decimals)}{ currency.symbol }</span>
-          </span>
-        );
-      } else {
-        return <span className="cart-drawer-item__price money price">{originalLine}{ currency.symbol }</span>;
-      }
+    const hasActiveDiscount = Boolean(
+      elm?.discount &&
+        new Date(current_date_time) >= new Date(elm.discount.start_date) &&
+        new Date(current_date_time) <= new Date(elm.discount.end_date)
+    );
+
+    if (hasActiveDiscount) {
+      const discountedUnit =
+        elm.discount.discount_type === "amount"
+          ? (elm.discount.final_price != null
+              ? Number(elm.discount.final_price)
+              : Math.max(0, Number(elm.price) - Number(elm.discount.value || 0)))
+          : Number(elm.price) - (Number(elm.price) / 100) * Number(elm.discount.value || 0);
+      return (
+        <span className="d-inline-flex align-items-center flex-wrap justify-content-end">
+          <span className="money price price-old">{originalLine}{currency.symbol}</span>
+          <span className="cart-drawer-item__price money price price-sale">{(discountedUnit * qty).toFixed(currency.decimals)}{ currency.symbol }</span>
+        </span>
+      );
     } else if(elm?.sale_price && Number(elm.sale_price) > 0 && Number(elm.sale_price) < Number(elm.price)) {
       return (
         <span className="d-inline-flex align-items-center flex-wrap justify-content-end">
@@ -140,7 +142,7 @@ export default function CartDrawer() {
           <span className="cart-drawer-item__price money price price-sale">{(Number(elm.sale_price) * qty).toFixed(currency.decimals)}{ currency.symbol }</span>
         </span>
       );
-    } else if (appliedCashbackRule && !elm.is_gift && !elm.discount && (appliedCashbackRule.product_type === 'all' || (appliedCashbackRule.product_ids || []).map(Number).includes(Number(elm.product_id)))) {
+    } else if (appliedCashbackRule && !elm.is_gift && !hasActiveDiscount && (appliedCashbackRule.product_type === 'all' || (appliedCashbackRule.product_ids || []).map(Number).includes(Number(elm.product_id)))) {
       const discounted = elm.price - (elm.price / 100 * Number(appliedCashbackRule.cashback_percentage || 0));
       return (
         <span className="d-inline-flex align-items-center flex-wrap justify-content-end">
@@ -197,7 +199,33 @@ export default function CartDrawer() {
                           {locale === "ar" ? "هدية مجانية" : "Complimentary"}
                         </span>
                       )}
-                      {appliedCashbackRule && !elm.is_gift && !elm.discount && (appliedCashbackRule.product_type === 'all' || (appliedCashbackRule.product_ids || []).map(Number).includes(Number(elm.product_id))) && (
+                      {(() => {
+                        const nowUtc = new Date();
+                        const nowGst = new Date(nowUtc.getTime() + 4 * 60 * 60 * 1000)
+                          .toISOString()
+                          .slice(0, 19)
+                          .replace("T", " ");
+                        const itemHasOwnDiscount =
+                          Boolean(
+                            elm?.discount &&
+                              new Date(nowGst) >= new Date(elm.discount.start_date) &&
+                              new Date(nowGst) <= new Date(elm.discount.end_date)
+                          ) ||
+                          Boolean(
+                            elm?.sale_price &&
+                              Number(elm.sale_price) > 0 &&
+                              Number(elm.sale_price) < Number(elm.price)
+                          );
+                        return (
+                          appliedCashbackRule &&
+                          !elm.is_gift &&
+                          !itemHasOwnDiscount &&
+                          (appliedCashbackRule.product_type === "all" ||
+                            (appliedCashbackRule.product_ids || [])
+                              .map(Number)
+                              .includes(Number(elm.product_id)))
+                        );
+                      })() && (
                         <span className="badge bg-success-subtle text-success ms-1" style={{ fontSize: '11px' }}>
                           {appliedCashbackRule.cashback_percentage}% Off
                         </span>

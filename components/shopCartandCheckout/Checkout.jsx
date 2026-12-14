@@ -692,7 +692,12 @@ export default function Checkout() {
     const paidQty = Math.max(0, (elm.quantity || 0) - bogoFreeQty);
 
     let itemPrice = elm.price;
-    if (elm?.discount && new Date(current_date_time) >= new Date(elm.discount.start_date) && new Date(current_date_time) <= new Date(elm.discount.end_date)) {
+    const hasActiveDiscount = Boolean(
+      elm?.discount &&
+        new Date(current_date_time) >= new Date(elm.discount.start_date) &&
+        new Date(current_date_time) <= new Date(elm.discount.end_date)
+    );
+    if (hasActiveDiscount) {
       if (elm.discount.discount_type == "percent") { itemPrice = elm.price - (elm.price / 100) * elm.discount.value; }
       else if (elm.discount.discount_type == "amount") {
         itemPrice = elm.discount.final_price != null
@@ -736,7 +741,7 @@ export default function Checkout() {
           <span className="money price price-old">{currency.symbol}{(elm.price * elm.quantity).toFixed(currency.decimals)}</span>
         </td>
       );
-    } else if (appliedCashbackRule && !elm.is_gift && !elm.discount && (appliedCashbackRule.product_type === 'all' || (appliedCashbackRule.product_ids || []).map(Number).includes(Number(elm.product_id)))) {
+    } else if (appliedCashbackRule && !elm.is_gift && !hasActiveDiscount && !(elm?.sale_price && Number(elm.sale_price) > 0 && Number(elm.sale_price) < Number(elm.price)) && (appliedCashbackRule.product_type === 'all' || (appliedCashbackRule.product_ids || []).map(Number).includes(Number(elm.product_id)))) {
       itemPrice = elm.price - (elm.price / 100) * Number(appliedCashbackRule.cashback_percentage || 0);
       return (
         <td>
