@@ -9,6 +9,7 @@ import Pagination1 from "../../common/Pagination1";
 import { useLocale } from "next-intl";
 import { useMenu } from '@/context/MenuContext';
 import Link from "next/link";
+import ProductCardPromoTags from "@/components/common/ProductCardPromoTags";
 
 export default function TopCollections({ categoryId,title,category,sub_category}) {
 
@@ -103,7 +104,13 @@ export default function TopCollections({ categoryId,title,category,sub_category}
     const current_date_time = currentGST.toISOString().slice(0, 19).replace("T", " ");
     if(elm?.discount) {
       if(new Date(current_date_time) >= new Date(elm.discount.start_date) && new Date(current_date_time) <= new Date(elm.discount.end_date)) {
-        return <><span className="money price price-old">{elm?.price}{ currency.symbol }</span> <span className="money price price-sale"> {(elm.price - (elm.price / 100 * elm.discount.value)).toFixed(currency.decimals)}{ currency.symbol }</span></>;
+        const discountedUnit =
+          elm.discount.discount_type === "amount"
+            ? (elm.discount.final_price != null
+                ? Number(elm.discount.final_price)
+                : Math.max(0, Number(elm.price) - Number(elm.discount.value || 0)))
+            : Number(elm.price) - (Number(elm.price) / 100) * Number(elm.discount.value || 0);
+        return <><span className="money price price-old">{elm?.price}{ currency.symbol }</span> <span className="money price price-sale"> {discountedUnit.toFixed(currency.decimals)}{ currency.symbol }</span></>;
 
       } else {
         return <span className="money price">{elm?.price}{ currency.symbol }</span>;
@@ -159,24 +166,7 @@ export default function TopCollections({ categoryId,title,category,sub_category}
                         )}
                       </Link>
 
-                      {elm?.label_name && (
-                        <div style={{ backgroundColor: elm.label_color }} className="product-label text-white right-0 top-0 left-auto mt-2 mx-2">
-                          {elm.label_name}
-                        </div>
-                      )}
-
-        {elm.product_qty <= 0 ? (
-                        <div style={{ backgroundColor: '#dc3545' }} className="product-label text-uppercase text-white top-0 left-0 mt-2 mx-2">
-                          {t("Out Of Stock")}
-                        </div>
-                      ) : (
-                        elm.discount && (
-                          <div style={{ backgroundColor: '#198754' }} className="product-label text-uppercase text-white top-0 left-0 mt-2 mx-2">
-                            Sale {elm.discount.value}%
-                            
-                          </div>
-                        )
-                      )}
+                      <ProductCardPromoTags product={elm} locale={locale} />
 
                       {elm.product_qty > 0 && (
                         <button

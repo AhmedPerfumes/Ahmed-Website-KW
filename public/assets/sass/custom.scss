@@ -738,3 +738,415 @@ footer {
     padding-left: 0;
   }
 }
+
+/* ==========================================================================
+   Atelier Parfumerie — 3-Tier Cart Sidebar Perks Ledger
+   ========================================================================== */
+.atelier-perks-ledger {
+  background-color: #faf7f0;
+  border: 1px solid #e9dfcc;
+  border-radius: 8px;
+  padding: 6px 12px;
+  margin-bottom: 4px;
+}
+
+.atelier-perks-tier {
+  padding: 6px 0;
+
+  & + .atelier-perks-tier {
+    border-top: 1px solid rgba(185, 161, 107, 0.18);
+  }
+}
+
+.atelier-perks-tier__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.atelier-perks-tier__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: #1c1c1a;
+  font-size: 11.5px;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+}
+
+.atelier-perks-tier__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: #8c7853;
+}
+
+.atelier-perks-tier.is-unlocked .atelier-perks-tier__icon {
+  color: #1c1c1a;
+}
+
+.atelier-perks-tier__text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.atelier-perks-tier__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  color: #7c7466;
+}
+
+.atelier-perks-tier.is-unlocked .atelier-perks-tier__meta {
+  background-color: #efe3c8;
+  color: #755729;
+  padding: 1.5px 7px;
+  border-radius: 999px;
+  font-size: 9.5px;
+}
+
+.atelier-perks-tier__track {
+  width: 100%;
+  height: 2.5px;
+  background-color: #e7dfd0;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.atelier-perks-tier__fill {
+  height: 100%;
+  background-color: #b9a16b;
+  border-radius: 999px;
+  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.3s ease;
+}
+
+.atelier-perks-tier.is-unlocked .atelier-perks-tier__fill {
+  background-color: #1c1c1a;
+}
+
+.cart-gift-tag {
+  display: inline-block;
+  background-color: #efe3c8;
+  color: #755729;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 1px 7px;
+  border-radius: 999px;
+  vertical-align: middle;
+}
+
+/* ==========================================================================
+   Complimentary Gift Included Banner (Cart & Checkout)
+   ========================================================================== */
+.complimentary-gift-card {
+  background-color: #fcf8ee;
+  border: 1px solid #e5d5b5;
+  border-radius: 10px;
+  padding: 14px 20px;
+  transition: border-color 0.25s ease;
+}
+
+.complimentary-gift-card--pending {
+  background-color: #fcf9f2;
+  border-style: solid;
+  border-color: #ebe0c9;
+}
+
+.complimentary-gift-card__main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.complimentary-gift-card__left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.complimentary-gift-card__thumb {
+  width: 58px;
+  height: 58px;
+  border-radius: 8px;
+  background-color: #ffffff;
+  border: 1px solid #efe5d0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  flex-shrink: 0;
+  box-shadow: 0 1px 3px rgba(28, 28, 26, 0.04);
+}
+
+.complimentary-gift-card__thumb--muted {
+  opacity: 0.85;
+}
+
+.complimentary-gift-card__img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 5px;
+}
+
+.complimentary-gift-card__copy {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.complimentary-gift-card__eyebrow {
+  display: inline-block;
+  background-color: #1c1c1a;
+  color: #ffffff;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  line-height: 1.2;
+  padding: 3px 8px;
+  border-radius: 4px;
+  margin-bottom: 4px;
+}
+
+.complimentary-gift-card__eyebrow--muted {
+  background-color: #efe3c8;
+  color: #755729;
+}
+
+.complimentary-gift-card__title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #1a1a1a;
+  margin: 0 0 2px;
+  line-height: 1.3;
+}
+
+.complimentary-gift-card__sub {
+  font-size: 12.5px;
+  color: #7a7265;
+  margin: 0;
+  line-height: 1.35;
+}
+
+.complimentary-gift-card__progress-track {
+  width: 100%;
+  max-width: 360px;
+  height: 3px;
+  background-color: #eae1d0;
+  border-radius: 999px;
+  margin-top: 7px;
+  overflow: hidden;
+}
+
+.complimentary-gift-card__progress-fill {
+  height: 100%;
+  background-color: #b9a16b;
+  border-radius: 999px;
+  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.complimentary-gift-card__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.complimentary-gift-card__pill-included {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background-color: #efe3c8;
+  color: #7a5c2e;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 14px;
+  border-radius: 999px;
+  line-height: 1.4;
+}
+
+.complimentary-gift-card__btn {
+  appearance: none;
+  background-color: #ffffff;
+  border: 1px solid #5c5549;
+  color: #1c1c1a;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 5px 16px;
+  border-radius: 999px;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+
+  &:hover {
+    background-color: #1c1c1a;
+    border-color: #1c1c1a;
+    color: #ffffff;
+  }
+}
+
+/* Gift Preview Modal */
+.complimentary-gift-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(20, 19, 17, 0.5);
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.complimentary-gift-modal {
+  position: relative;
+  width: 100%;
+  max-width: 380px;
+  background-color: #fcf8ee;
+  border: 1px solid #e5d5b5;
+  border-radius: 14px;
+  padding: 24px 22px 20px;
+  text-align: center;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.18);
+}
+
+.complimentary-gift-modal__close {
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  background: transparent;
+  border: 0;
+  font-size: 22px;
+  line-height: 1;
+  color: #5c5549;
+  cursor: pointer;
+}
+
+[dir="rtl"] .complimentary-gift-modal__close {
+  right: auto;
+  left: 14px;
+}
+
+.complimentary-gift-modal__media {
+  width: 180px;
+  height: 180px;
+  margin: 0 auto 14px;
+  background-color: #ffffff;
+  border: 1px solid #efe5d0;
+  border-radius: 12px;
+  padding: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.complimentary-gift-modal__img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.complimentary-gift-modal__title {
+  font-size: 18px;
+  font-weight: 600;
+  color: #1a1a1a;
+  margin: 8px 0 6px;
+}
+
+.complimentary-gift-modal__desc {
+  font-size: 13px;
+  line-height: 1.55;
+  color: #5f584d;
+  margin: 0 0 14px;
+  white-space: pre-line;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.complimentary-gift-modal__price {
+  display: inline-block;
+  background-color: #efe3c8;
+  color: #755729;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 14px;
+  border-radius: 999px;
+}
+
+/* Product Card Stacked Promotion & Status Badges */
+.pc-promo-badges {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  max-width: calc(100% - 20px);
+  pointer-events: none;
+}
+
+[dir="rtl"] .pc-promo-badges {
+  left: auto;
+  right: 10px;
+  align-items: flex-end;
+}
+
+.pc-badge {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  padding: 3px 8px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.35;
+  color: #ffffff;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+[dir="rtl"] .pc-badge {
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.pc-badge--promo {
+  background-color: #1d4e3e;
+}
+
+.pc-badge--sale {
+  background-color: #198754;
+}
+
+.pc-badge--oos {
+  background-color: #dc3545;
+}
+
+@media (min-width: 768px) {
+  .pc-badge {
+    padding: 4px 9px;
+    font-size: 10.5px;
+  }
+}

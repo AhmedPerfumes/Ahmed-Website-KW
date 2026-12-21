@@ -28,7 +28,7 @@ export default function Checkout() {
   const router = useRouter();
   const locale = useLocale();
 
-  const { cartProducts, totalPrice, rawSubtotal, freeShippingFlag, setOrderDetails, setCouponDataContext, setCartProducts, promotionsContext, cashbackDiscountAmount, appliedCashbackRule } = useContextElement();
+  const { cartProducts, totalPrice, rawSubtotal, freeShippingFlag, setOrderDetails, setCouponDataContext, setCartProducts, promotionsContext, cashbackDiscountAmount, appliedCashbackRule, clearFocGifts } = useContextElement();
   const { isLoggedIn } = useUser();
   // const [selectedRegion, setSelectedRegion] = useState("");
   const hasCleaned = useRef(false);
@@ -80,9 +80,69 @@ export default function Checkout() {
   const [couponSuccess, setCouponSuccess] = useState(null);
   const [couponData, setCouponData] = useState(null);
 
+  const trackedPaymentTypes = useRef(new Set());
+  const shippingInfoTracked = useRef(false);
+
+  const getGaItems = () =>
+    (cartProducts || [])
+      .filter((item) => !item.is_gift)
+      .map((item) => ({
+        item_id: item.product_id?.toString(),
+        item_name: item.product_name,
+        price: parseFloat(item.price || 0),
+        quantity: item.quantity || 1,
+      }));
+
+  // GA4 add_payment_info (once per payment method)
+  const trackAddPaymentInfo = (paymentType) => {
+    try {
+      if (!cartProducts || cartProducts.length === 0) return;
+      if (trackedPaymentTypes.current.has(paymentType)) return;
+      trackedPaymentTypes.current.add(paymentType);
+      window.dataLayer = window.dataLayer || [];
+      window.dataLayer.push({ ecommerce: null });
+      window.dataLayer.push({
+        event: "add_payment_info",
+        ecommerce: {
+          currency: "KWD",
+          value: parseFloat(totalPrice || 0),
+          payment_type: paymentType || "cod",
+          items: getGaItems(),
+        },
+      });
+    } catch (e) { /* tracking must never break checkout */ }
+  };
+
   const handleRadioChange = (event) => {
     setSelectedOption(event.target.value);
+    trackAddPaymentInfo(event.target.value);
   };
+
+  // GA4 add_shipping_info: fires once when the delivery address is fully filled in
+  useEffect(() => {
+    if (shippingInfoTracked.current || !cartProducts || cartProducts.length === 0) return;
+    const addr = formData.shippingAdd ? formData.shippingAddress : formData.billingAddress;
+    const complete = addr.first_name && addr.last_name && addr.area && addr.building;
+    if (!complete) return;
+    const timer = setTimeout(() => {
+      try {
+        shippingInfoTracked.current = true;
+        window.dataLayer = window.dataLayer || [];
+        window.dataLayer.push({ ecommerce: null });
+        window.dataLayer.push({
+          event: "add_shipping_info",
+          ecommerce: {
+            currency: "KWD",
+            value: parseFloat(totalPrice || 0),
+            shipping_tier: freeShippingFlag ? "Free Shipping" : "Standard",
+            items: getGaItems(),
+          },
+        });
+      } catch (e) { /* tracking must never break checkout */ }
+    }, 1000);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formData.shippingAdd, formData.shippingAddress, formData.billingAddress, cartProducts]);
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -228,23 +288,8 @@ export default function Checkout() {
       if (!window.__placeOrderTracked && cartProducts && cartProducts.length > 0) {
         window.__placeOrderTracked = true;
 
-        window.dataLayer = window.dataLayer || [];
-        window.dataLayer.push({
-          event: "add_payment_info",
-          ecommerce: {
-            currency: "KWD",
-            value: parseFloat(totalPrice || 0),
-            payment_type: selectedOption || "cod",
-            items: cartProducts
-              .filter((item) => !item.is_gift)
-              .map((item) => ({
-                item_id: item.product_id?.toString(),
-                item_name: item.product_name,
-                price: parseFloat(item.price || 0),
-                quantity: item.quantity || 1,
-              })),
-          },
-        });
+        // GA4 add_payment_info (skipped if already sent on payment selection)
+        trackAddPaymentInfo(selectedOption || "cod");
 
         if (typeof window.fbq === "function") {
           window.fbq("track", "AddPaymentInfo", {
@@ -319,7 +364,31 @@ export default function Checkout() {
       if (data.message && data.message.split(' ')[0] == 'Order') {
         setSuccess(data.message);
         setError(null);
-        setOrderDetails(data);
+        const enrichedProducts = Array.isArray(data.products)
+          ? data.products.map((p) => {
+              const isEligibleForCashback =
+                appliedCashbackRule &&
+                !p.is_gift &&
+                !p.discount &&
+                !(p.sale_price && Number(p.sale_price) > 0 && Number(p.sale_price) < Number(p.price)) &&
+                (appliedCashbackRule.product_type === 'all' ||
+                  (appliedCashbackRule.product_ids || []).map(Number).includes(Number(p.product_id ?? p.id)));
+
+              if (isEligibleForCashback && !(Number(p.discount_percent) > 0)) {
+                const pct = Number(appliedCashbackRule.cashback_percentage || 0);
+                const qty = Number(p.qty || p.quantity || 1);
+                const unitPrice = Number(p.price || 0);
+                return {
+                  ...p,
+                  discount_percent: pct,
+                  discount_amount: Number(((unitPrice * qty * pct) / 100).toFixed(currency?.decimals ?? 3)),
+                  campaign: p.campaign || appliedCashbackRule.name || "",
+                };
+              }
+              return p;
+            })
+          : data.products;
+        setOrderDetails({ ...data, products: enrichedProducts });
         setFormData({
           shippingAddress: {
             first_name: '',
@@ -352,6 +421,11 @@ export default function Checkout() {
         setError(data.qtyMessage);
         // localStorage.setItem('orderData', btoa(JSON.stringify(data)));
         // router.push(data.redirect_url);
+      } else if (data.focMessage) {
+        setError(data.focMessage);
+        clearFocGifts();
+      } else if (data.bogoMessage) {
+        setError(data.bogoMessage);
       } else if (data.discountMessage) {
         // setSuccess();
         setError(data.discountMessage);
@@ -610,7 +684,7 @@ export default function Checkout() {
   }
 
   const subTotalPrice = (elm) => {
-    if (elm.is_gift) { return <td>0.00{currency.symbol} (Free Gift)</td>; }
+    if (elm.is_gift) { return <td>{(0).toFixed(currency.decimals)}{currency.symbol} ({locale === "ar" ? "هدية مجانية" : "Free Gift"})</td>; }
     const currentUTC = new Date(); // Current UTC time
     const currentGST = new Date(currentUTC.getTime() + (4 * 60 * 60 * 1000)); // Add 4 hours for GST
     const current_date_time = currentGST.toISOString().slice(0, 19).replace("T", " ");
@@ -618,9 +692,18 @@ export default function Checkout() {
     const paidQty = Math.max(0, (elm.quantity || 0) - bogoFreeQty);
 
     let itemPrice = elm.price;
-    if (elm?.discount && new Date(current_date_time) >= new Date(elm.discount.start_date) && new Date(current_date_time) <= new Date(elm.discount.end_date)) {
+    const hasActiveDiscount = Boolean(
+      elm?.discount &&
+        new Date(current_date_time) >= new Date(elm.discount.start_date) &&
+        new Date(current_date_time) <= new Date(elm.discount.end_date)
+    );
+    if (hasActiveDiscount) {
       if (elm.discount.discount_type == "percent") { itemPrice = elm.price - (elm.price / 100) * elm.discount.value; }
-      else if (elm.discount.discount_type == "amount") { itemPrice = elm.discount.final_price; }
+      else if (elm.discount.discount_type == "amount") {
+        itemPrice = elm.discount.final_price != null
+          ? Number(elm.discount.final_price)
+          : Math.max(0, Number(elm.price) - Number(elm.discount.value || 0));
+      }
       return (
         <td>
           <span className="money price price-sale"> {currency.symbol} {(itemPrice * elm.quantity).toFixed(currency.decimals)} </span>
@@ -658,13 +741,13 @@ export default function Checkout() {
           <span className="money price price-old">{currency.symbol}{(elm.price * elm.quantity).toFixed(currency.decimals)}</span>
         </td>
       );
-    } else if (appliedCashbackRule && !elm.is_gift && !elm.discount && (appliedCashbackRule.product_type === 'all' || (appliedCashbackRule.product_ids || []).includes(elm.product_id))) {
+    } else if (appliedCashbackRule && !elm.is_gift && !hasActiveDiscount && !(elm?.sale_price && Number(elm.sale_price) > 0 && Number(elm.sale_price) < Number(elm.price)) && (appliedCashbackRule.product_type === 'all' || (appliedCashbackRule.product_ids || []).map(Number).includes(Number(elm.product_id)))) {
       itemPrice = elm.price - (elm.price / 100) * Number(appliedCashbackRule.cashback_percentage || 0);
       return (
         <td>
-          <span className="money price price-sale">{currency.symbol}{(itemPrice * paidQty).toFixed(currency.decimals)}</span>
-          <span className="money price price-old">{currency.symbol}{(elm.price * paidQty).toFixed(currency.decimals)}</span>
-          <br /><span style={{ color: '#28a745', fontWeight: 'bold', fontSize: '12px' }}>🏷️ {appliedCashbackRule.cashback_percentage}% Off ({appliedCashbackRule.name})</span>
+          <span className="money price price-old">{(elm.price * paidQty).toFixed(currency.decimals)}{currency.symbol}</span>
+          <span className="money price price-sale">{(itemPrice * paidQty).toFixed(currency.decimals)}{currency.symbol}</span>
+          <br /><span style={{ color: '#28a745', fontWeight: 'bold', fontSize: '12px' }}>🏷️ {appliedCashbackRule.cashback_percentage}% Off {appliedCashbackRule.name ? `(${appliedCashbackRule.name})` : ''}</span>
         </td>
       );
     } else {

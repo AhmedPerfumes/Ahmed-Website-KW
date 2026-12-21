@@ -10,6 +10,8 @@ import "swiper/css/pagination";
 import { Discount } from '@mui/icons-material';
 import { useUser } from "@/context/UserContext";
 import { useMenu } from '@/context/MenuContext';
+import { useLocale } from 'next-intl';
+import ComplimentaryGiftBanner from '@/components/shopCartandCheckout/ComplimentaryGiftBanner';
 
 const swiperOptions = {
   autoplay: false,
@@ -181,197 +183,58 @@ const swiperOptions = {
 // ];
 
 const FreeGiftFeature = ({ couponData }) => {
-  const { cartProducts, totalPrice, addProductToCart, setCartProducts, promotionsContext, removeGiftFromCart } = useContextElement();
+  const {
+    cartProducts,
+    focThresholds,
+    isCashbackLoaded,
+    isFocLoaded,
+    promoProgress,
+    setFocGift,
+  } = useContextElement();
+  const locale = useLocale();
   const [selectedGift, setSelectedGift] = useState(null);
-  const [thresholds, setThresholds] = useState([]);
-  const [loading, setLoading] = useState(true);
 
-  const { isLoggedIn } = useUser();
-
-  const { currency } = useMenu();
-
-  // Filter out "Collections" products
-  const nonCollectionProducts = cartProducts.filter(
-    (item) =>
-    // item.category_name?.toLowerCase() !== "collections" &&
-    // item.category_name?.toLowerCase() !== 'online exclusive' &&
-    item.discount === null &&
-    !item.is_gift &&
-    // && item.coupon.length == 0
-    !promotionsContext.some((promo) =>
-      promo.buy_products.some((buyItem) => buyItem.product_id === item.product_id)
-    )
-  );
-
-  const currentUTC = new Date();
-  const currentGST = new Date(currentUTC.getTime() + (4 * 60 * 60 * 1000));
-  const current_date_time = currentGST.toISOString().slice(0, 19).replace("T", " ");
-
-  // Total price of non-Collections products
-  const nonCollectionTotalPrice = nonCollectionProducts.reduce(
-    (acc, item) => {
-      // console.log('hasCleaned', couponData?.code, new Date(current_date_time), new Date(item.coupon[couponData?.code.toLowerCase()]?.start_date));
-      if(couponData?.code && new Date(current_date_time) >= new Date(item.coupon[couponData?.code.toLowerCase()]?.start_date) && new Date(current_date_time) <= new Date(item.coupon[couponData?.code.toLowerCase()]?.end_date) && item.coupon[couponData?.code.toLowerCase().toLowerCase()].code == couponData?.code.toLowerCase()) {
-        return acc + (parseFloat(item.price - (item.price / 100 * item.coupon[couponData?.code.toLowerCase().toLowerCase()]?.value)) * item.quantity);
-      } else if (
-      isLoggedIn &&
-      couponData &&
-      couponData.type === "customer" &&
-      (!couponData.start_date ||
-        !couponData.end_date ||
-        (new Date(current_date_time) >= new Date(couponData.start_date) &&
-          new Date(current_date_time) <= new Date(couponData.end_date)))
-      // &&
-      // !elm.sale_price &&
-      // !elm.discount &&
-      // !promotionsContext.some((promo) =>
-      //   promo.buy_products.some((item) => item.product_id === elm.product_id)
-      // )
-    ) {
-      let itemPrice = item.price - (item.price / 100) * couponData.value;
-        return acc + (parseFloat(itemPrice) * item.quantity);
-    } else {
-        return acc + (parseFloat(item.price) * item.quantity);
-      }
-    },
-    0
-  );
-
-  // Active threshold based on non-Collection product price
-  const activeThreshold = thresholds.find(
-    (threshold) =>
-      nonCollectionTotalPrice >= threshold.min &&
-      (!threshold.max || nonCollectionTotalPrice <= threshold.max)
-  );
+  const paidProducts = cartProducts.filter((item) => !item?.is_gift);
+  const foc = promoProgress?.foc;
+  const activeThreshold = foc?.activeThreshold || null;
+  const thresholds = focThresholds || [];
 
   useEffect(() => {
-    // console.log("Mounted with:", {
-    //   totalPrice,
-    //   nonCollectionTotalPrice,
-    //   cartProducts,
-    //   nonCollectionProducts,
-    // });
-
-    const fetchThresholds = async () => {
-      try {
-        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}api/freeGiftProducts`);
-        if (!response.ok) throw new Error("Failed to fetch thresholds");
-
-        const data = await response.json();
-        setThresholds(data.thresholds);
-      } catch (error) {
-        // console.error("Error fetching thresholds:", error);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchThresholds();
-  }, []);
-
-  // Log active threshold
-  useEffect(() => {
-    // console.log('Active threshold:', activeThreshold);
-  }, [activeThreshold]);
-
-  // Handle gift selection with error handling
-  const handleGiftSelect = (product) => {
-    try {
-      // console.log('999 Gift selected:', product.product_id, product.product_name);
-      // Remove all existing gifts from cart to ensure only one gift
-      cartProducts.forEach((item) => {
-        if (item.is_gift) {
-          removeGiftFromCart(null, item.campaign);
-        }
-      });
-      addProductToCart({ ...product, quantity: 1, is_gift: true, campaign: product.campaign });
-      setSelectedGift(product.product_id);
-      // console.log('Cart updated, selectedGift set to:', product.product_id);
-      // console.log('Updated cartProducts:', cartProducts);
-    } catch (error) {
-      // console.error('Error in handleGiftSelect:', error);
-    }
-  };
-
-  // Synchronize selectedGift with cartProducts and auto-add single gift
-  useEffect(() => {
-    if (!activeThreshold) {
-      // No active threshold, remove any gift
-      if (selectedGift) {
-        // console.log('999 No active threshold, removing gift and clearing selectedGift');
-        cartProducts.forEach((item) => {
-          if (item.is_gift) {
-            removeGiftFromCart(null, item.campaign);
-          }
-        });
-        setSelectedGift(null);
-      }
-    } else {
-      // Determine the campaign for the threshold
-      const thresholdCampaign = activeThreshold.gifts[0]?.campaign || '';
-      // Check if there’s a gift in the cart for this threshold's campaign
-      const giftInCart = cartProducts.find((item) => { return item.type == 'foc' && item.is_gift});
-      // console.log('123456789', giftInCart);
-      if (activeThreshold.gifts.length === 1) {
-        // Single gift: auto-add if not already in cart
-        const singleGift = activeThreshold.gifts[0];
-        if (!giftInCart || giftInCart.product_id !== singleGift.product_id) {
-          // console.log('Auto-adding single gift:', singleGift.product_id);
-          handleGiftSelect(singleGift);
-        } else if (giftInCart.product_id !== selectedGift) {
-          // Update selectedGift to match cart
-          setSelectedGift(giftInCart.product_id);
-        }
-      } else if (giftInCart) {
-        // Multiple gifts: ensure the gift in cart is valid for the current threshold
-        const isValidGift = activeThreshold.gifts.some(
-          (gift) => gift.product_id === giftInCart.product_id
-        );
-        if (!isValidGift) {
-          // console.log('999 invalid gift for current threshold, removing gift');
-          removeGiftFromCart(null, giftInCart.campaign);
-          setSelectedGift(null);
-        } else if (giftInCart.product_id !== selectedGift) {
-          // Update selectedGift to match cart
-          setSelectedGift(giftInCart.product_id);
-        }
-      } else if (selectedGift) {
-        // No gift in cart but selectedGift exists, clear it
-        // console.log('No gift in cart, clearing selectedGift');
-        setSelectedGift(null);
-      }
-    }
-  }, [activeThreshold, cartProducts, selectedGift, removeGiftFromCart]);
-
-  // Calculate next threshold message
-  const getNextThresholdMessage = () => {
-    if (activeThreshold) {
-      return null;
-    }
-    const nextThreshold = thresholds.find(
-      (threshold) => nonCollectionTotalPrice < threshold.min
+    const giftInCart = cartProducts.find(
+      (item) => item?.is_gift && (!item?.type || item.type === 'foc')
     );
-    if (nextThreshold) {
-      return <span className='t-subtitle' style={{ color:'#198754',fontSize: '18px', lineHeight: '1.5rem',textAlign: 'center' }}>Spend AED {(nextThreshold.min - nonCollectionTotalPrice).toFixed(currency.decimals)} more to unlock a free gift!</span>;
+    if (giftInCart && Number(giftInCart.product_id) !== Number(selectedGift)) {
+      setSelectedGift(giftInCart.product_id);
+    } else if (!giftInCart && selectedGift !== null) {
+      setSelectedGift(null);
     }
+  }, [cartProducts, selectedGift]);
+
+  const handleGiftSelect = (product) => {
+    if (!product) return;
+    setFocGift({
+      ...product,
+      quantity: 1,
+      is_gift: true,
+      type: 'foc',
+      campaign: product.campaign,
+    });
+    setSelectedGift(product.product_id);
   };
 
-  // Hide Free Gift if all products are from Collections
-  if (nonCollectionProducts.length === 0) return null;
+  if (paidProducts.length === 0) return null;
 
-  if (loading) return <></>;
+  if (!isFocLoaded || !isCashbackLoaded) return <></>;
 
   return (
-    <div className="my-4 px-4">
+    <div className="my-3">
       {activeThreshold ? (
         <div>
           {activeThreshold.gifts.length === 1 ? (
-            // Render single gift card
-            <h4 className="font-bold mb-4">
-              <span className='t-subtitle' style={{ color:'#198754',fontSize: '18px', lineHeight: '1.5rem',textAlign: 'center' }}>
-                {thresholds.length > 0 && activeThreshold.name} :- You've Earned a Free Gift!
-              </span>
-            </h4>
+            <ComplimentaryGiftBanner
+              locale={locale}
+              gift={activeThreshold.gifts[0]}
+            />
           ) : (
             // Render Swiper for multiple gifts
             <>
@@ -459,7 +322,7 @@ const FreeGiftFeature = ({ couponData }) => {
           )}
         </div>
       ) : (
-        <p className="text-lg">{getNextThresholdMessage()}</p>
+        <ComplimentaryGiftBanner locale={locale} />
       )}
     </div>
   );

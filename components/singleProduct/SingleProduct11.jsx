@@ -62,6 +62,28 @@ export default function SingleProduct11({ category, subcategory, product: initia
         };
 
         fetchLiveStatus();
+
+        // ---- GA4 view_item ----
+        try {
+          if (initialProduct?.product_id) {
+            window.dataLayer = window.dataLayer || [];
+            window.dataLayer.push({
+              event: "view_item",
+              ecommerce: {
+                currency: "KWD",
+                value: parseFloat(initialProduct.price || 0),
+                items: [{
+                  item_id: initialProduct.product_id?.toString(),
+                  item_name: initialProduct.product_name,
+                  price: parseFloat(initialProduct.price || 0),
+                  quantity: 1,
+                  item_category: category || "",
+                  item_category2: subcategory || "",
+                }],
+              },
+            });
+          }
+        } catch (e) { /* tracking errors must never break product page */ }
     }, [initialProduct?.product_id]);
 
   const isIncludeCard = () => {
@@ -172,7 +194,13 @@ export default function SingleProduct11({ category, subcategory, product: initia
     const current_date_time = currentGST.toISOString().slice(0, 19).replace("T", " ");
     if(elm?.discount) {
       if(new Date(current_date_time) >= new Date(elm.discount.start_date) && new Date(current_date_time) <= new Date(elm.discount.end_date)) {
-        return <><span className="money price price-old">{ currency.symbol }{elm?.price}</span> <span className="money price price-sale"> { currency.symbol }{(elm.price - (elm.price / 100 * elm.discount.value)).toFixed(currency.decimals)}</span></>;
+        const discountedUnit =
+          elm.discount.discount_type === "amount"
+            ? (elm.discount.final_price != null
+                ? Number(elm.discount.final_price)
+                : Math.max(0, Number(elm.price) - Number(elm.discount.value || 0)))
+            : Number(elm.price) - (Number(elm.price) / 100) * Number(elm.discount.value || 0);
+        return <><span className="money price price-old">{ currency.symbol }{elm?.price}</span> <span className="money price price-sale"> { currency.symbol }{discountedUnit.toFixed(currency.decimals)}</span></>;
       } else {
         return <span className="money price">{elm?.price}{ currency.symbol }</span>;
       }

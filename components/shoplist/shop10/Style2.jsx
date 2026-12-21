@@ -10,6 +10,7 @@ import Image from "next/image";
 import he from "he";
 import { useLocale, useTranslations} from "next-intl";
 import { useMenu } from '@/context/MenuContext';
+import ProductCardPromoTags from "@/components/common/ProductCardPromoTags";
 
 export default function Style2({ category, subcategory, products: initialProducts }) {
   const { isLoading: isMenuLoading, error: isMenuError, currency } = useMenu();
@@ -205,25 +206,6 @@ export default function Style2({ category, subcategory, products: initialProduct
                         // ))
                         }
                       </Link>
-                      {elm?.label_name && (
-                        <div
-                          style={{ backgroundColor: elm.label_color }}
-                          className="product-label text-uppercase text-white top-0 left-0 mt-2 mx-2"
-                        >
-                          {elm?.label_name}
-                        </div>
-                      )}
-                      {elm.product_qty <= 0 ? (
-                        <div style={{ backgroundColor: '#dc3545' }} className="product-label text-uppercase text-white top-0 left-0 mt-2 mx-2">
-                          {t("Out Of Stock")}
-                        </div>
-                      ) : (
-                        elm.discount && (
-                          <div style={{ backgroundColor: '#198754' }} className="product-label text-uppercase text-white top-0 left-0 mt-2 mx-2">
-                            Sale {elm.discount.value}%
-                          </div>
-                        )
-                      )}
                       </SwiperSlide>
 
                   {i != 1 ? (
@@ -288,6 +270,13 @@ export default function Style2({ category, subcategory, products: initialProduct
                   </div>
                 </>
               )}
+              {i != 1 ? (
+                <ProductCardPromoTags
+                  product={elm}
+                  locale={locale}
+                  outOfStockText={t("Out Of Stock")}
+                />
+              ) : null}
               {i != 1 ? (
                 <div className="anim_appear-bottom position-absolute bottom-0 start-0 w-100 d-none d-sm-flex align-items-center">
                   {isAddedToCartProducts(elm?.product_id)

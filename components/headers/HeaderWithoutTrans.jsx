@@ -85,6 +85,9 @@ export default function Header14() {
     pagination: false,
     slidesPerView: 1,
     effect: "fade",
+    fadeEffect: {
+      crossFade: true,
+    },
     loop: true,
   };
 

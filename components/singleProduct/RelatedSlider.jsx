@@ -8,6 +8,7 @@ import Image from "next/image";
 import he from 'he';
 import { useLocale, useTranslations } from "next-intl";
 import { useMenu } from '@/context/MenuContext';
+import ProductCardPromoTags from "@/components/common/ProductCardPromoTags";
 
 export default function RelatedSlider({ relatedProds }) {
   const { isLoading: isMenuLoading, error: isMenuError, currency } = useMenu();
@@ -177,22 +178,11 @@ export default function RelatedSlider({ relatedProds }) {
                     // ))
                   }
                 </Link>
-                {elm?.label_name && (
-                  <div style={{ backgroundColor: elm.label_color }} className="product-label text-uppercase text-white top-0 left-0 mt-2 mx-2">
-                    {elm?.label_name}
-                  </div>
-                )}
-                {elm.product_qty <= 0 ? (
-                  <div style={{ backgroundColor: '#dc3545' }} className="product-label text-uppercase text-white top-0 left-0 mt-2 mx-2">
-                    Out Of Stock
-                  </div>
-                ) : (
-                  elm.discount && (
-                    <div style={{ backgroundColor: '#198754' }} className="product-label text-uppercase text-white top-0 left-0 mt-2 mx-2">
-                      Sale {elm.discount.value}%
-                    </div>
-                  )
-                )}
+                <ProductCardPromoTags
+                  product={elm}
+                  locale={locale}
+                  outOfStockText={t("Out Of Stock")}
+                />
                 {
                   isAddedToCartProducts(elm?.product_id) ?
                     elm.product_qty > 0 && <button

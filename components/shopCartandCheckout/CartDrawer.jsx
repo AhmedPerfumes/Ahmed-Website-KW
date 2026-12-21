@@ -8,6 +8,7 @@ import he from 'he';
 import { useLocale } from "next-intl";
 import { useMenu } from '../../context/MenuContext';
 import VideoPanel from "../VideoPanel";
+import CartPromoProgressBars from "./CartPromoProgressBars";
 
 export default function CartDrawer() {
   const { isLoading: isMenuLoading, error: isMenuError, currency } = useMenu();
@@ -84,7 +85,7 @@ export default function CartDrawer() {
     }
   };
   const removeItem = (id) => {
-    setCartProducts((pre) => [...pre.filter((elm) => elm.product_id != id)]);
+    setCartProducts((pre) => [...pre.filter((elm) => !(elm.product_id == id && !elm.is_gift))]);
   };
   useEffect(() => {
     closeCart();
@@ -101,24 +102,56 @@ export default function CartDrawer() {
     const currentUTC = new Date(); // Current UTC time
     const currentGST = new Date(currentUTC.getTime() + (4 * 60 * 60 * 1000)); // Add 4 hours for GST
     const current_date_time = currentGST.toISOString().slice(0, 19).replace("T", " ");
-    if(elm?.discount) {
-      if(new Date(current_date_time) >= new Date(elm.discount.start_date) && new Date(current_date_time) <= new Date(elm.discount.end_date)) {
-        return <span className="cart-drawer-item__price money price">{((elm.price - (elm.price / 100 * elm.discount.value)) * elm.quantity).toFixed(currency.decimals)}{ currency.symbol }</span>;
-      } else {
-        return <span className="cart-drawer-item__price money price">{(elm.price * elm.quantity).toFixed(currency.decimals)}{ currency.symbol }</span>;
-      }
-    } else if(elm?.sale_price) {
-      return <span className="cart-drawer-item__price money price">{((elm.sale_price) * elm.quantity).toFixed(currency.decimals)}{ currency.symbol }</span>;
-    } else if (appliedCashbackRule && !elm.is_gift && !elm.discount && (appliedCashbackRule.product_type === 'all' || (appliedCashbackRule.product_ids || []).includes(elm.product_id))) {
+    const qty = Number(elm.quantity || 1);
+    const originalLine = (Number(elm.price) * qty).toFixed(currency.decimals);
+
+    if (elm?.is_gift) {
+      return (
+        <span className="d-inline-flex align-items-center flex-wrap justify-content-end gap-1">
+          {Number(elm.price) > 0 && (
+            <span className="money price price-old">{originalLine}{currency.symbol}</span>
+          )}
+          <span className="cart-drawer-item__price money price price-sale">{(0).toFixed(currency.decimals)}{currency.symbol}</span>
+        </span>
+      );
+    }
+
+    const hasActiveDiscount = Boolean(
+      elm?.discount &&
+        new Date(current_date_time) >= new Date(elm.discount.start_date) &&
+        new Date(current_date_time) <= new Date(elm.discount.end_date)
+    );
+
+    if (hasActiveDiscount) {
+      const discountedUnit =
+        elm.discount.discount_type === "amount"
+          ? (elm.discount.final_price != null
+              ? Number(elm.discount.final_price)
+              : Math.max(0, Number(elm.price) - Number(elm.discount.value || 0)))
+          : Number(elm.price) - (Number(elm.price) / 100) * Number(elm.discount.value || 0);
+      return (
+        <span className="d-inline-flex align-items-center flex-wrap justify-content-end">
+          <span className="money price price-old">{originalLine}{currency.symbol}</span>
+          <span className="cart-drawer-item__price money price price-sale">{(discountedUnit * qty).toFixed(currency.decimals)}{ currency.symbol }</span>
+        </span>
+      );
+    } else if(elm?.sale_price && Number(elm.sale_price) > 0 && Number(elm.sale_price) < Number(elm.price)) {
+      return (
+        <span className="d-inline-flex align-items-center flex-wrap justify-content-end">
+          <span className="money price price-old">{originalLine}{currency.symbol}</span>
+          <span className="cart-drawer-item__price money price price-sale">{(Number(elm.sale_price) * qty).toFixed(currency.decimals)}{ currency.symbol }</span>
+        </span>
+      );
+    } else if (appliedCashbackRule && !elm.is_gift && !hasActiveDiscount && (appliedCashbackRule.product_type === 'all' || (appliedCashbackRule.product_ids || []).map(Number).includes(Number(elm.product_id)))) {
       const discounted = elm.price - (elm.price / 100 * Number(appliedCashbackRule.cashback_percentage || 0));
       return (
-        <>
-          <span className="money price price-old">{currency.symbol}{elm?.price}</span>
-          <span className="cart-drawer-item__price money price price-sale">{(discounted * elm.quantity).toFixed(currency.decimals)}{ currency.symbol }</span>
-        </>
+        <span className="d-inline-flex align-items-center flex-wrap justify-content-end">
+          <span className="money price price-old">{originalLine}{currency.symbol}</span>
+          <span className="cart-drawer-item__price money price price-sale">{(discounted * qty).toFixed(currency.decimals)}{ currency.symbol }</span>
+        </span>
       );
     } else {
-      return <span className="cart-drawer-item__price money price">{(elm.price * elm.quantity).toFixed(currency.decimals)}{ currency.symbol }</span>;
+      return <span className="cart-drawer-item__price money price">{originalLine}{ currency.symbol }</span>;
     }
   };
 
@@ -161,7 +194,38 @@ export default function CartDrawer() {
                   <div className="cart-drawer-item__info flex-grow-1">
                     <h6 className="cart-drawer-item__title fw-normal">
                       {elm?.product_name && he.decode(elm.product_name)}
-                      {appliedCashbackRule && !elm.is_gift && !elm.discount && (appliedCashbackRule.product_type === 'all' || (appliedCashbackRule.product_ids || []).includes(elm.product_id)) && (
+                      {elm?.is_gift && (
+                        <span className="cart-gift-tag ms-1">
+                          {locale === "ar" ? "هدية مجانية" : "Complimentary"}
+                        </span>
+                      )}
+                      {(() => {
+                        const nowUtc = new Date();
+                        const nowGst = new Date(nowUtc.getTime() + 4 * 60 * 60 * 1000)
+                          .toISOString()
+                          .slice(0, 19)
+                          .replace("T", " ");
+                        const itemHasOwnDiscount =
+                          Boolean(
+                            elm?.discount &&
+                              new Date(nowGst) >= new Date(elm.discount.start_date) &&
+                              new Date(nowGst) <= new Date(elm.discount.end_date)
+                          ) ||
+                          Boolean(
+                            elm?.sale_price &&
+                              Number(elm.sale_price) > 0 &&
+                              Number(elm.sale_price) < Number(elm.price)
+                          );
+                        return (
+                          appliedCashbackRule &&
+                          !elm.is_gift &&
+                          !itemHasOwnDiscount &&
+                          (appliedCashbackRule.product_type === "all" ||
+                            (appliedCashbackRule.product_ids || [])
+                              .map(Number)
+                              .includes(Number(elm.product_id)))
+                        );
+                      })() && (
                         <span className="badge bg-success-subtle text-success ms-1" style={{ fontSize: '11px' }}>
                           {appliedCashbackRule.cashback_percentage}% Off
                         </span>
@@ -207,10 +271,12 @@ export default function CartDrawer() {
                     </div>
                   </div>
 
-                  <button
-                    onClick={() => removeItem(elm.product_id)}
-                    className="btn-close-xs position-absolute top-0 end-0 js-cart-item-remove"
-                  ></button>
+                  {!elm?.is_gift && (
+                    <button
+                      onClick={() => removeItem(elm.product_id)}
+                      className="btn-close-xs position-absolute top-0 end-0 js-cart-item-remove"
+                    ></button>
+                  )}
                 </div>
                 <hr className="cart-drawer-divider" />
               </React.Fragment>
@@ -220,66 +286,13 @@ export default function CartDrawer() {
            
           </div>
         ) : (
-          <div className="fs-18 mt-5 px-5">
+          <div className="fs-18 mt-5 px-5 flex-grow-1">
             Your cart is empty. Start shopping!
           </div>
         )}
-        <div className="cart-drawer-actions position-absolute start-0 bottom-0 w-100">
-        {/* <Image
-          loading="lazy"
-          src={"/assets/images/home/demo8/square banner final.jpg"}
-          width={200}
-          height={200}
-          alt="image"
-        /> */}
-        {/* <div className="d-flex-column justify-content-center d-none d-md-flex">
-          <VideoPanel src="/assets/videos/popup video.mp4" section='popup'/>
-        </div>
-        <div className="d-flex-column justify-content-center d-flex d-md-none">
-          <VideoPanel src="/assets/videos/popup video.mp4" section='sm_popup'/>
-        </div> */}
-        <div className="free-shipping-progress mt-3">
-              {totalPrice < freeShippingThreshold ? (
-                <div>
-                  <p>
-                    Spend {(freeShippingThreshold - totalPrice).toFixed(currency.decimals)}{ currency.symbol } more to get free
-                    shipping! ⛟
-                  </p>
-                  <div className="progress">
-                    <div
-                      className="progress-bar"
-                      role="progressbar"
-                      style={{ width: `${progressPercentage}%` }}
-                      aria-valuenow={progressPercentage}
-                      aria-valuemin="0"
-                      aria-valuemax="100"
-                    ></div>
-                  </div>
-                </div>
-              ) : (
-                <h4 className="success">☆ Congratulations! You qualify for free shipping!</h4>
-              )}
-        </div>
-           {/* {
-            (() => {
-              // Only count non-excluded products
-              const regularProducts = cartProducts.filter((item) => item.category_name && !['gift sets', 'collections'].includes(item.category_name.toLowerCase()));
-              const regularQuantity = regularProducts.reduce((total, item) => total + item.quantity, 0);
-              const hasRegularProducts = regularProducts.length > 0;
-              const hasBogoActive = cartProducts.some((item) => item.bogo_free_qty && item.bogo_free_qty > 0);
-              
-              return (hasBogoActive || regularQuantity > 3) && hasRegularProducts ? (
-                <div style={{ backgroundColor: "#d4edda", border: "1px solid #28a745", borderRadius: "4px", padding: "12px 16px", marginBottom: "12px", color: "#155724", fontSize: "14px", fontWeight: "500", textAlign: "center" }}>
-                  ✓ <strong>Your buy 3 get 1 offer will be applied on Checkout!</strong>
-                </div>
-              ) : regularQuantity === 3 && hasRegularProducts ? (
-                <div style={{ backgroundColor: "#fff3cd", border: "1px solid #ffc107", borderRadius: "4px", padding: "12px 16px", marginBottom: "12px", color: "#856404", fontSize: "14px", fontWeight: "500", textAlign: "center" }}>
-                  🎁 <strong>Great! You're one step away!</strong> Add one more product to your cart to get 1 product FREE with our Buy 3 Get 1 Free offer!
-                </div>
-              ) : null;
-            })()
-          } */}
-          <hr className="cart-drawer-divider" />
+        <div className="cart-drawer-actions w-100">
+          <CartPromoProgressBars locale={locale} />
+          <hr className="cart-drawer-divider my-2" />
           <div className="d-flex justify-content-between">
             <h6 className="fs-base fw-medium">SUBTOTAL:</h6>
             <span className="cart-subtotal fw-medium">{totalPrice.toFixed(currency.decimals)}{ currency.symbol }</span>

@@ -7,13 +7,14 @@ import { usePathname } from "next/navigation";
 import he from 'he';
 import { useMenu } from '../../context/MenuContext';
 import Pagination1 from "../common/Pagination1";
+import CartPromoProgressBars from "./CartPromoProgressBars";
 // import { useLocale } from "next-intl";
 
 export default function CartDrawer() {
   const { isLoading: isMenuLoading, error: isMenuError, currency } = useMenu();
   // const locale = useLocale();
   const [error, setError] = useState(null);
-  const { cartProducts, setCartProducts, totalPrice } = useContextElement();
+  const { cartProducts, setCartProducts, totalPrice, appliedCashbackRule } = useContextElement();
   const pathname = usePathname();
   const closeCart = () => {
     document
@@ -84,7 +85,7 @@ export default function CartDrawer() {
     }
   };
   const removeItem = (id) => {
-    setCartProducts((pre) => [...pre.filter((elm) => elm.product_id != id)]);
+    setCartProducts((pre) => [...pre.filter((elm) => !(elm.product_id == id && !elm.is_gift))]);
   };
   useEffect(() => {
     closeCart();
@@ -101,16 +102,56 @@ export default function CartDrawer() {
     const currentUTC = new Date(); // Current UTC time
     const currentGST = new Date(currentUTC.getTime() + (4 * 60 * 60 * 1000)); // Add 4 hours for GST
     const current_date_time = currentGST.toISOString().slice(0, 19).replace("T", " ");
-    if(elm?.discount) {
-      if(new Date(current_date_time) >= new Date(elm.discount.start_date) && new Date(current_date_time) <= new Date(elm.discount.end_date)) {
-        return <span className="cart-drawer-item__price money price">{((elm.price - (elm.price / 100 * elm.discount.value)) * elm.quantity).toFixed(currency.decimals)}{ currency.symbol }</span>;
-      } else {
-        return <span className="cart-drawer-item__price money price">{(elm.price * elm.quantity).toFixed(currency.decimals)}{ currency.symbol }</span>;
-      }
-    } else if(elm?.sale_price) {
-      return <span className="cart-drawer-item__price money price">{((elm.price - (elm.price / 100 * elm.sale_price)) * elm.quantity).toFixed(currency.decimals)}{ currency.symbol }</span>;
+    const qty = Number(elm.quantity || 1);
+    const originalLine = (Number(elm.price) * qty).toFixed(currency.decimals);
+
+    if (elm?.is_gift) {
+      return (
+        <span className="d-inline-flex align-items-center flex-wrap justify-content-end gap-1">
+          {Number(elm.price) > 0 && (
+            <span className="money price price-old">{originalLine}{currency.symbol}</span>
+          )}
+          <span className="cart-drawer-item__price money price price-sale">{(0).toFixed(currency.decimals)}{currency.symbol}</span>
+        </span>
+      );
+    }
+
+    const hasActiveDiscount = Boolean(
+      elm?.discount &&
+        new Date(current_date_time) >= new Date(elm.discount.start_date) &&
+        new Date(current_date_time) <= new Date(elm.discount.end_date)
+    );
+
+    if (hasActiveDiscount) {
+      const discountedUnit =
+        elm.discount.discount_type === "amount"
+          ? (elm.discount.final_price != null
+              ? Number(elm.discount.final_price)
+              : Math.max(0, Number(elm.price) - Number(elm.discount.value || 0)))
+          : Number(elm.price) - (Number(elm.price) / 100) * Number(elm.discount.value || 0);
+      return (
+        <span className="d-inline-flex align-items-center flex-wrap justify-content-end">
+          <span className="money price price-old">{originalLine}{currency.symbol}</span>
+          <span className="cart-drawer-item__price money price price-sale">{(discountedUnit * qty).toFixed(currency.decimals)}{ currency.symbol }</span>
+        </span>
+      );
+    } else if(elm?.sale_price && Number(elm.sale_price) > 0 && Number(elm.sale_price) < Number(elm.price)) {
+      return (
+        <span className="d-inline-flex align-items-center flex-wrap justify-content-end">
+          <span className="money price price-old">{originalLine}{currency.symbol}</span>
+          <span className="cart-drawer-item__price money price price-sale">{(Number(elm.sale_price) * qty).toFixed(currency.decimals)}{ currency.symbol }</span>
+        </span>
+      );
+    } else if (appliedCashbackRule && !elm.is_gift && !hasActiveDiscount && (appliedCashbackRule.product_type === 'all' || (appliedCashbackRule.product_ids || []).map(Number).includes(Number(elm.product_id)))) {
+      const discounted = elm.price - (elm.price / 100 * Number(appliedCashbackRule.cashback_percentage || 0));
+      return (
+        <span className="d-inline-flex align-items-center flex-wrap justify-content-end">
+          <span className="money price price-old">{originalLine}{currency.symbol}</span>
+          <span className="cart-drawer-item__price money price price-sale">{(discounted * qty).toFixed(currency.decimals)}{ currency.symbol }</span>
+        </span>
+      );
     } else {
-      return <span className="cart-drawer-item__price money price">{(elm.price * elm.quantity).toFixed(currency.decimals)}{ currency.symbol }</span>;
+      return <span className="cart-drawer-item__price money price">{originalLine}{ currency.symbol }</span>;
     }
   };
 
@@ -153,51 +194,53 @@ export default function CartDrawer() {
                   <div className="cart-drawer-item__info flex-grow-1">
                     <h6 className="cart-drawer-item__title fw-normal">
                       {elm?.product_name && he.decode(elm.product_name)}
+                      {elm?.is_gift && (
+                        <span className="cart-gift-tag ms-1">Complimentary</span>
+                      )}
                     </h6>
-                    {/* <p className="cart-drawer-item__option text-secondary">
-                      Color: Yellow
-                    </p>
-                    <p className="cart-drawer-item__option text-secondary">
-                      Size: L
-                    </p> */}
                     <div className="d-flex align-items-center justify-content-between mt-1">
-                      <div className="qty-control position-relative">
-                        <input
-                          type="number"
-                          name="quantity"
-                          onChange={(e) =>
-                            setQuantity(elm.product_id, e.target.value / 1, elm.product_qty, elm?.maximum_order_quantity)
-                          }
-                          value={elm.quantity}
-                          min="1"
-                          className="qty-control__number border-0 text-center"
-                          readOnly
-                        />
-                        <div
-                          onClick={() => {
-                            setQuantity(elm.product_id, elm.quantity - 1, elm.product_qty, elm?.maximum_order_quantity);
-                          }}
-                          className="qty-control__reduce text-start"
-                        >
-                          -
+                      {!elm?.is_gift ? (
+                        <div className="qty-control position-relative">
+                          <input
+                            type="number"
+                            name="quantity"
+                            onChange={(e) =>
+                              setQuantity(elm.product_id, e.target.value / 1, elm.product_qty, elm?.maximum_order_quantity)
+                            }
+                            value={elm.quantity}
+                            min="1"
+                            className="qty-control__number border-0 text-center"
+                            readOnly
+                          />
+                          <div
+                            onClick={() => {
+                              setQuantity(elm.product_id, elm.quantity - 1, elm.product_qty, elm?.maximum_order_quantity);
+                            }}
+                            className="qty-control__reduce text-start"
+                          >
+                            -
+                          </div>
+                          <div
+                            onClick={() => setQuantity(elm.product_id, elm.quantity + 1, elm.product_qty, elm?.maximum_order_quantity)}
+                            className="qty-control__increase text-end"
+                          >
+                            +
+                          </div>
                         </div>
-                        <div
-                          onClick={() => setQuantity(elm.product_id, elm.quantity + 1, elm.product_qty, elm?.maximum_order_quantity)}
-                          className="qty-control__increase text-end"
-                        >
-                          +
-                        </div>
-                      </div>
+                      ) : (
+                        1
+                      )}
 
-                        {subTotalPrice(elm)}
-                      
+                      {subTotalPrice(elm)}
                     </div>
                   </div>
 
-                  <button
-                    onClick={() => removeItem(elm.product_id)}
-                    className="btn-close-xs position-absolute top-0 end-0 js-cart-item-remove"
-                  ></button>
+                  {!elm?.is_gift && (
+                    <button
+                      onClick={() => removeItem(elm.product_id)}
+                      className="btn-close-xs position-absolute top-0 end-0 js-cart-item-remove"
+                    ></button>
+                  )}
                 </div>
                 <hr className="cart-drawer-divider" />
               </React.Fragment>
@@ -207,35 +250,14 @@ export default function CartDrawer() {
            
           </div>
         ) : (
-          <div className="fs-18 mt-5 px-5">
+          <div className="fs-18 mt-5 px-5 flex-grow-1">
             Your cart is empty. Start shopping!
           </div>
         )}
         
-        <div className="cart-drawer-actions position-absolute start-0 bottom-0 w-100">
-        {/* <div className="free-shipping-progress mt-3">
-              {totalPrice < freeShippingThreshold ? (
-                <div>
-                  <p>
-                    Spend {(freeShippingThreshold - totalPrice).toFixed(currency.decimals)}{ currency.symbol} more to get free
-                    shipping! ⛟
-                  </p>
-                  <div className="progress">
-                    <div
-                      className="progress-bar"
-                      role="progressbar"
-                      style={{ width: `${progressPercentage}%` }}
-                      aria-valuenow={progressPercentage}
-                      aria-valuemin="0"
-                      aria-valuemax="100"
-                    ></div>
-                  </div>
-                </div>
-              ) : (
-                <h4 className="success">☆ Congratulations! You qualify for free shipping!</h4>
-              )}
-            </div> */}
-          <hr className="cart-drawer-divider" />
+        <div className="cart-drawer-actions w-100">
+          <CartPromoProgressBars locale="en" />
+          <hr className="cart-drawer-divider my-2" />
           <div className="d-flex justify-content-between">
             <h6 className="fs-base fw-medium">SUBTOTAL:</h6>
             <span className="cart-subtotal fw-medium">{totalPrice.toFixed(currency.decimals)}{ currency.symbol }</span>

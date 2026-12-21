@@ -7,6 +7,8 @@ import Image from "next/image";
 import { useLocale } from "next-intl";
 import { useMenu } from '../../context/MenuContext';
 import Pagination1 from "../common/Pagination1";
+import he from "he";
+import ComplimentaryGiftBanner from "./ComplimentaryGiftBanner";
 
 export default function Cart() {
   const { shippingServiceCharges, vatTax, isLoading: isMenuLoading, error: isMenuError, currency } = useMenu();
@@ -47,7 +49,7 @@ export default function Cart() {
       setError(null);
 
       const items = [...cartProducts];
-      const itemIndex = items.findIndex((elm) => elm.product_id == id);
+      const itemIndex = items.findIndex((elm) => elm.product_id == id && !elm.is_gift);
 
       if (itemIndex !== -1) {
         items[itemIndex] = {
@@ -66,7 +68,7 @@ export default function Cart() {
     }
   };
   const removeItem = async(id) => {
-    setCartProducts((pre) => [...pre.filter((elm) => elm.product_id != id)]);
+    setCartProducts((pre) => [...pre.filter((elm) => !(elm.product_id == id && !elm.is_gift))]);
   };
 
   const [checkboxes, setCheckboxes] = useState({
@@ -133,44 +135,103 @@ export default function Cart() {
   const currentGST = new Date(currentUTC.getTime() + (4 * 60 * 60 * 1000)); // Add 4 hours for GST
   const current_date_time = currentGST.toISOString().slice(0, 19).replace("T", " ");
 
+  const getDiscountedUnitPrice = (elm) =>
+    elm.discount.discount_type === "amount"
+      ? (elm.discount.final_price != null
+          ? Number(elm.discount.final_price)
+          : Math.max(0, Number(elm.price) - Number(elm.discount.value || 0)))
+      : Number(elm.price) - (Number(elm.price) / 100) * Number(elm.discount.value || 0);
+
   const subTotalPrice = (elm) => {
-    if(elm?.discount) {
-      if(new Date(current_date_time) >= new Date(elm.discount.start_date) && new Date(current_date_time) <= new Date(elm.discount.end_date)) {
-        return <span className="shopping-cart__subtotal">{((elm.price - (elm.price / 100 * elm.discount.value)) * elm.quantity).toFixed(currency.decimals)}{ currency.symbol }</span>;
-      } else {
-        return <span className="shopping-cart__subtotal">{(elm.price * elm.quantity).toFixed(currency.decimals)}{ currency.symbol }</span>;
-      }
-    } else if(elm?.sale_price) {
-      return <span className="shopping-cart__subtotal">{((elm.sale_price) * elm.quantity)}{ currency.symbol }</span>;
-    } else if (appliedCashbackRule && !elm.is_gift && !elm.discount && (appliedCashbackRule.product_type === 'all' || (appliedCashbackRule.product_ids || []).includes(elm.product_id))) {
+    const qty = Number(elm.quantity || 1);
+    const originalLine = (Number(elm.price) * qty).toFixed(currency.decimals);
+
+    if (elm?.is_gift) {
+      return (
+        <span className="shopping-cart__subtotal">
+          {Number(elm.price) > 0 && (
+            <span className="money price price-old">{originalLine}{currency.symbol}</span>
+          )}
+          <span className="money price price-sale">{(0).toFixed(currency.decimals)}{currency.symbol}</span>
+        </span>
+      );
+    }
+
+    const hasActiveDiscount = Boolean(
+      elm?.discount &&
+        new Date(current_date_time) >= new Date(elm.discount.start_date) &&
+        new Date(current_date_time) <= new Date(elm.discount.end_date)
+    );
+
+    if (hasActiveDiscount) {
+      return (
+        <span className="shopping-cart__subtotal">
+          <span className="money price price-old">{originalLine}{currency.symbol}</span>
+          <span className="money price price-sale">{(getDiscountedUnitPrice(elm) * qty).toFixed(currency.decimals)}{currency.symbol}</span>
+        </span>
+      );
+    } else if(elm?.sale_price && Number(elm.sale_price) > 0 && Number(elm.sale_price) < Number(elm.price)) {
+      return (
+        <span className="shopping-cart__subtotal">
+          <span className="money price price-old">{originalLine}{currency.symbol}</span>
+          <span className="money price price-sale">{(Number(elm.sale_price) * qty).toFixed(currency.decimals)}{currency.symbol}</span>
+        </span>
+      );
+    } else if (appliedCashbackRule && !elm.is_gift && !hasActiveDiscount && (appliedCashbackRule.product_type === 'all' || (appliedCashbackRule.product_ids || []).map(Number).includes(Number(elm.product_id)))) {
       const discounted = elm.price - (elm.price / 100 * Number(appliedCashbackRule.cashback_percentage || 0));
-      return <span className="shopping-cart__subtotal">{(discounted * elm.quantity).toFixed(currency.decimals)}{ currency.symbol }</span>;
+      return (
+        <span className="shopping-cart__subtotal">
+          <span className="money price price-old">{originalLine}{currency.symbol}</span>
+          <span className="money price price-sale">{(discounted * qty).toFixed(currency.decimals)}{currency.symbol}</span>
+        </span>
+      );
     } else {
-      return <span className="shopping-cart__subtotal">{(elm.price * elm.quantity).toFixed(currency.decimals)}{ currency.symbol }</span>;
+      return <span className="shopping-cart__subtotal">{originalLine}{ currency.symbol }</span>;
     }
   };
 
   const price = (elm) => {
-    if(elm?.discount) {
-      if(new Date(current_date_time) >= new Date(elm.discount.start_date) && new Date(current_date_time) <= new Date(elm.discount.end_date)) {
-        return <span className="shopping-cart__product-price">{(elm.price - (elm.price / 100 * elm.discount.value)).toFixed(currency.decimals)}{ currency.symbol }</span>;
-      } else {
-        return <span className="money price">{elm?.price}{ currency.symbol }</span>;
-      }
-    } else if(elm?.sale_price) {
-      return <span className="shopping-cart__product-price">{(elm.sale_price)}{ currency.symbol }</span>;
-    } else if (appliedCashbackRule && !elm.is_gift && !elm.discount && (appliedCashbackRule.product_type === 'all' || (appliedCashbackRule.product_ids || []).includes(elm.product_id))) {
+    const originalUnit = Number(elm.price).toFixed(currency.decimals);
+
+    if (elm?.is_gift) {
+      return (
+        <span className="shopping-cart__product-price">
+          {Number(elm.price) > 0 && (
+            <span className="money price price-old">{originalUnit}{currency.symbol}</span>
+          )}
+          <span className="money price price-sale">{(0).toFixed(currency.decimals)}{currency.symbol}</span>
+        </span>
+      );
+    }
+
+    const hasActiveDiscount = Boolean(
+      elm?.discount &&
+        new Date(current_date_time) >= new Date(elm.discount.start_date) &&
+        new Date(current_date_time) <= new Date(elm.discount.end_date)
+    );
+
+    if (hasActiveDiscount) {
+      return (
+        <span className="shopping-cart__product-price">
+          <span className="money price price-old">{originalUnit}{currency.symbol}</span>
+          <span className="money price price-sale">{getDiscountedUnitPrice(elm).toFixed(currency.decimals)}{currency.symbol}</span>
+        </span>
+      );
+    } else if(elm?.sale_price && Number(elm.sale_price) > 0 && Number(elm.sale_price) < Number(elm.price)) {
+      return (
+        <span className="shopping-cart__product-price">
+          <span className="money price price-old">{originalUnit}{currency.symbol}</span>
+          <span className="money price price-sale">{Number(elm.sale_price).toFixed(currency.decimals)}{currency.symbol}</span>
+        </span>
+      );
+    } else if (appliedCashbackRule && !elm.is_gift && !hasActiveDiscount && (appliedCashbackRule.product_type === 'all' || (appliedCashbackRule.product_ids || []).map(Number).includes(Number(elm.product_id)))) {
       const discounted = elm.price - (elm.price / 100 * Number(appliedCashbackRule.cashback_percentage || 0));
       return (
-        <>
-          <span className="price price-sale">
-            {currency.symbol}{discounted.toFixed(currency.decimals)}
-          </span>
-          <span className="money price price-old">
-            {currency.symbol}{elm?.price}
-          </span>
+        <span className="shopping-cart__product-price">
+          <span className="money price price-old">{originalUnit}{currency.symbol}</span>
+          <span className="money price price-sale">{discounted.toFixed(currency.decimals)}{currency.symbol}</span>
           <br /><span style={{ color: '#28a745', fontWeight: 'bold', fontSize: '11px' }}>🏷️ {appliedCashbackRule.cashback_percentage}% Off</span>
-        </>
+        </span>
       );
     } else {
       return <span className="shopping-cart__product-price">{elm.price}{ currency.symbol }</span>;
@@ -178,6 +239,8 @@ export default function Cart() {
   };
 
   return (
+    <>
+    <ComplimentaryGiftBanner locale={locale} />
     <div className="shopping-cart" style={{ minHeight: "calc(100vh - 300px)" }}>
       <div className="cart-table__wrapper">
         {cartProducts.length ? (
@@ -210,11 +273,14 @@ export default function Cart() {
                     </td>
                     <td>
                       <div className="shopping-cart__product-item__detail">
-                        <h4>{elm.product_name}</h4>
-                        {/* <ul className="shopping-cart__product-item__options">
-                          <li>Color: Yellow</li>
-                          <li>Size: L</li>
-                        </ul> */}
+                        <h4>
+                          {elm?.product_name ? he.decode(elm.product_name) : ""}
+                          {elm?.is_gift && (
+                            <span className="cart-gift-tag ms-2">
+                              {locale === "ar" ? "هدية مجانية" : "Complimentary"}
+                            </span>
+                          )}
+                        </h4>
                       </div>
                     </td>
                     <td>
@@ -256,21 +322,23 @@ export default function Cart() {
                       
                     </td>
                     <td>
-                      <a
-                        onClick={() => removeItem(elm.product_id)}
-                        className="remove-cart"
-                      >
-                        <svg
-                          width="10"
-                          height="10"
-                          viewBox="0 0 10 10"
-                          fill="#767676"
-                          xmlns="http://www.w3.org/2000/svg"
+                      {!elm?.is_gift && (
+                        <a
+                          onClick={() => removeItem(elm.product_id)}
+                          className="remove-cart"
                         >
-                          <path d="M0.259435 8.85506L9.11449 0L10 0.885506L1.14494 9.74056L0.259435 8.85506Z" />
-                          <path d="M0.885506 0.0889838L9.74057 8.94404L8.85506 9.82955L0 0.97449L0.885506 0.0889838Z" />
-                        </svg>
-                      </a>
+                          <svg
+                            width="10"
+                            height="10"
+                            viewBox="0 0 10 10"
+                            fill="#767676"
+                            xmlns="http://www.w3.org/2000/svg"
+                          >
+                            <path d="M0.259435 8.85506L9.11449 0L10 0.885506L1.14494 9.74056L0.259435 8.85506Z" />
+                            <path d="M0.885506 0.0889838L9.74057 8.94404L8.85506 9.82955L0 0.97449L0.885506 0.0889838Z" />
+                          </svg>
+                        </a>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -414,5 +482,6 @@ export default function Cart() {
         ""
       )}
     </div>
+    </>
   );
 }

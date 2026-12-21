@@ -1,7 +1,7 @@
 "use client";
 import { allProducts } from "@/data/products";
-import React, { useEffect } from "react";
-import { useContext, useState,useReducer } from "react";
+import React, { useEffect, useMemo } from "react";
+import { useContext, useState, useReducer } from "react";
 import { useMenu } from "./MenuContext";
 const dataContext = React.createContext();
 export const useContextElement = () => {
@@ -11,9 +11,11 @@ export const useContextElement = () => {
 const cartReducer = (state, action) => {
   switch (action.type) {
     case 'ADD_PRODUCT': {
+      const incomingIsGift = Boolean(action.payload.is_gift);
       const existingProduct = state.products.find(
         (p) =>
           p.product_id === action.payload.product_id &&
+          Boolean(p.is_gift) === incomingIsGift &&
           p.campaign === action.payload.campaign
       );
 
@@ -22,8 +24,9 @@ const cartReducer = (state, action) => {
       if (existingProduct) {
         updatedProducts = state.products.map((p) =>
           p.product_id === action.payload.product_id &&
+          Boolean(p.is_gift) === incomingIsGift &&
           p.campaign === action.payload.campaign
-            ? { ...p, quantity: (p.quantity || 0) + (action.payload.quantity || 1) }
+            ? { ...p, quantity: incomingIsGift ? 1 : (p.quantity || 0) + (action.payload.quantity || 1) }
             : p
         );
 
@@ -47,6 +50,32 @@ const cartReducer = (state, action) => {
         toastMeta: action.meta?.toast || null,
       };
     }
+    case 'SET_FOC_GIFT': {
+      const nonFocProducts = state.products.filter(
+        (p) => !(p?.is_gift && (!p?.type || p.type === 'foc'))
+      );
+      const focGiftItem = {
+        ...action.payload,
+        quantity: 1,
+        is_gift: true,
+        type: 'foc',
+      };
+      return {
+        ...state,
+        products: [...nonFocProducts, focGiftItem],
+        isProcessing: false,
+      };
+    }
+    case 'CLEAR_FOC_GIFTS': {
+      if (!state.products.some((p) => p?.is_gift && (!p?.type || p.type === 'foc'))) {
+        return state;
+      }
+      return {
+        ...state,
+        products: state.products.filter((p) => !(p?.is_gift && (!p?.type || p.type === 'foc'))),
+        isProcessing: false,
+      };
+    }
     case 'REMOVE_GIFT':
       return {
         ...state,
@@ -61,7 +90,7 @@ const cartReducer = (state, action) => {
     case 'REMOVE_PRODUCT':
       return {
         ...state,
-        products: state.products.filter((p) => p.product_id !== action.payload.productId),
+        products: state.products.filter((p) => !(p.product_id === action.payload.productId && !p.is_gift)),
         isProcessing: false,
       };
     case 'SET_PRODUCTS':
@@ -75,6 +104,26 @@ const cartReducer = (state, action) => {
   }
 };
 
+const isProductDiscountActiveInGST = (discount, currentDateTimeStr) => {
+  if (!discount) return false;
+  if (discount.start_date && new Date(currentDateTimeStr) < new Date(discount.start_date)) {
+    return false;
+  }
+  if (discount.end_date && new Date(currentDateTimeStr) > new Date(discount.end_date)) {
+    return false;
+  }
+  return true;
+};
+
+const isProductInCashbackRule = (rule, product) => {
+  if (!rule || !product || product.is_gift) return false;
+  const pid = Number(product.product_id ?? product.id);
+  if (!Number.isFinite(pid) || pid <= 0) return false;
+  const productType = String(rule.product_type || "").trim().toLowerCase();
+  if (productType === "all") return true;
+  return Array.isArray(rule.product_ids) && rule.product_ids.map(Number).includes(pid);
+};
+
 export default function Context({ children }) {
  const [state, dispatch] = useReducer(cartReducer, {
     products: [],
@@ -85,6 +134,10 @@ export default function Context({ children }) {
   const [totalPrice, setTotalPrice] = useState(0);
   const [rawSubtotal, setRawSubtotal] = useState(0);
   const [cashbackRulesContext, setCashbackRulesContext] = useState([]);
+  const [isCashbackLoaded, setIsCashbackLoaded] = useState(false);
+  const [focThresholds, setFocThresholds] = useState([]);
+  const [isFocLoaded, setIsFocLoaded] = useState(false);
+  const [isCartHydrated, setIsCartHydrated] = useState(false);
   const [cashbackDiscountAmount, setCashbackDiscountAmount] = useState(0);
   const [appliedCashbackRule, setAppliedCashbackRule] = useState(null);
   const [freeShippingFlag, setFreeShippingFlag] = useState(false);
@@ -96,15 +149,62 @@ export default function Context({ children }) {
   useEffect(() => {
     const fetchCashbackRules = async () => {
       try {
-        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}api/cashbackRules`);
+        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}api/cashbackRules`, {
+          cache: "no-store",
+        });
         if (!response.ok) return;
         const data = await response.json();
         setCashbackRulesContext(data.cashbackRules || []);
       } catch (error) {
         console.error("Failed to fetch cashback rules", error);
+      } finally {
+        setIsCashbackLoaded(true);
       }
     };
+
+    const fetchFocThresholds = async () => {
+      try {
+        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}api/freeGiftProducts`, {
+          cache: "no-store",
+        });
+        if (!response.ok) return;
+        const data = await response.json();
+        const sorted = Array.isArray(data.thresholds)
+          ? [...data.thresholds].sort((a, b) => Number(a.min || 0) - Number(b.min || 0))
+          : [];
+        setFocThresholds(sorted);
+      } catch (error) {
+        console.error("Failed to fetch FOC thresholds", error);
+      } finally {
+        setIsFocLoaded(true);
+      }
+    };
+
+    const fetchBogoPromotions = async () => {
+      try {
+        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}api/bogoProducts`, {
+          cache: "no-store",
+        });
+        if (!response.ok) return;
+        const data = await response.json();
+        const validPromotions = (data.bogoProducts || [])
+          .filter((promo) => promo.campaign && Array.isArray(promo.buy_products))
+          .map((promo) => ({
+            ...promo,
+            free_products:
+              promo.free_products && promo.free_products.length > 0
+                ? promo.free_products
+                : promo.buy_products,
+          }));
+        setPromotionsContext((prev) => (prev && prev.length > 0 ? prev : validPromotions));
+      } catch (error) {
+        console.error("Failed to fetch BOGO promotions", error);
+      }
+    };
+
     fetchCashbackRules();
+    fetchFocThresholds();
+    fetchBogoPromotions();
   }, []);
 
 
@@ -164,7 +264,9 @@ export default function Context({ children }) {
           if (product.discount.discount_type === 'percent') {
             discounted = basePrice - (basePrice * Number(product.discount.value || 0)) / 100;
           } else if (product.discount.discount_type === 'amount') {
-            discounted = Number(product.discount.final_price || 0);
+            discounted = product.discount.final_price != null
+              ? Number(product.discount.final_price)
+              : Math.max(0, basePrice - Number(product.discount.value || 0));
           }
           // Using .toFixed(3) for Oman currency format
           // return accumulator + qty * Number(discounted.toFixed(3));
@@ -196,13 +298,9 @@ export default function Context({ children }) {
 
     if (cashbackRulesContext && cashbackRulesContext.length > 0) {
       for (const rule of cashbackRulesContext) {
-        const eligibleItems = state.products.filter((p) => {
-          if (p.is_gift) return false;
-          if (rule.product_type === 'group') {
-            return (rule.product_ids || []).includes(p.product_id);
-          }
-          return true; // 'all'
-        });
+        const eligibleItems = state.products.filter((p) =>
+          isProductInCashbackRule(rule, p)
+        );
 
         const eligibleQty = eligibleItems.reduce((acc, p) => {
           const bogoFreeQty = Number(p?.bogo_free_qty || 0);
@@ -214,9 +312,9 @@ export default function Context({ children }) {
           matchingRule = rule;
           const percent = Number(rule.cashback_percentage);
 
-          // Calculate subtotal of eligible items that do not have individual discounts
+          // Calculate subtotal of eligible items that do not already have their own active product discount
           const eligibleSubtotal = eligibleItems.reduce((acc, p) => {
-            if (p.discount) return acc;
+            if (isProductDiscountActiveInGST(p.discount, current_date_time)) return acc;
             const bogoFreeQty = Number(p?.bogo_free_qty || 0);
             const paidQty = Math.max(0, Number(p?.quantity || 0) - bogoFreeQty);
             const basePrice = Number(p?.price || 0);
@@ -321,6 +419,15 @@ export default function Context({ children }) {
     dispatch({ type: 'REMOVE_GIFT', payload: { productId, campaign } });
   };
 
+  const setFocGift = (giftProduct) => {
+    if (!giftProduct) return;
+    dispatch({ type: 'SET_FOC_GIFT', payload: giftProduct });
+  };
+
+  const clearFocGifts = () => {
+    dispatch({ type: 'CLEAR_FOC_GIFTS' });
+  };
+
   const removeProduct = (productId) => {
     if (state.isProcessing) return;
     dispatch({ type: 'SET_PROCESSING', payload: true });
@@ -340,7 +447,7 @@ export default function Context({ children }) {
   };
 
   const isAddedToCartProducts = (id) => {
-    return state.products.some((elm) => elm.product_id === id);
+    return state.products.some((elm) => elm.product_id === id && !elm.is_gift);
   };
 
   const toggleWishlist = (id) => {
@@ -383,8 +490,162 @@ export default function Context({ children }) {
       }
     } catch (error) {
       dispatch({ type: 'SET_PRODUCTS', payload: [] });
+    } finally {
+      setIsCartHydrated(true);
     }
   }, []);
+
+  // Global FOC auto-sync: add/remove complimentary gift directly in cart based on post-discount totalPrice
+  useEffect(() => {
+    if (!isCartHydrated || !isCashbackLoaded || !isFocLoaded) return;
+
+    const paidProducts = state.products.filter((p) => !p?.is_gift);
+    const giftInCart = state.products.find(
+      (p) => p?.is_gift && (!p?.type || p.type === "foc")
+    );
+    const discountedTotal = Number(totalPrice || 0);
+
+    const activeThreshold = focThresholds.find((threshold) => {
+      const min = Number(threshold.min || 0);
+      const max =
+        threshold.max !== null &&
+        threshold.max !== undefined &&
+        Number(threshold.max) > 0
+          ? Number(threshold.max)
+          : null;
+      return discountedTotal >= min && (max === null || discountedTotal <= max);
+    });
+
+    if (!activeThreshold || paidProducts.length === 0) {
+      if (giftInCart) {
+        dispatch({ type: "CLEAR_FOC_GIFTS" });
+      }
+      return;
+    }
+
+    if (activeThreshold.gifts?.length === 1) {
+      const singleGift = activeThreshold.gifts[0];
+      if (!giftInCart || Number(giftInCart.product_id) !== Number(singleGift.product_id)) {
+        dispatch({ type: "SET_FOC_GIFT", payload: singleGift });
+      }
+    } else if (giftInCart) {
+      const isValidGift = (activeThreshold.gifts || []).some(
+        (gift) => Number(gift.product_id) === Number(giftInCart.product_id)
+      );
+      if (!isValidGift) {
+        dispatch({ type: "CLEAR_FOC_GIFTS" });
+      }
+    }
+  }, [state.products, totalPrice, focThresholds, isCartHydrated, isCashbackLoaded, isFocLoaded]);
+
+  const promoProgress = useMemo(() => {
+    const paidProducts = state.products.filter((p) => !p?.is_gift);
+    const giftInCart = state.products.find(
+      (p) => p?.is_gift && (!p?.type || p.type === "foc")
+    );
+    const discountedTotal = Number(totalPrice || 0);
+
+    // 1. Free Shipping Progress
+    const shippingThreshold = Number(shippingServiceCharges?.[2]?.price ?? 6);
+    const shippingUnlocked = paidProducts.length > 0 && discountedTotal >= shippingThreshold;
+    const shippingRemaining = Math.max(0, Number((shippingThreshold - discountedTotal).toFixed(3)));
+    const shippingPercent =
+      paidProducts.length === 0 || shippingThreshold <= 0
+        ? 0
+        : Math.min(100, (discountedTotal / shippingThreshold) * 100);
+
+    // 2. Quantity Discount Progress (e.g., Buy 2 Get 20% OFF)
+    const primaryDiscountRule =
+      appliedCashbackRule ||
+      cashbackRulesContext.find((r) => Number(r.cashback_percentage || 0) > 0) ||
+      null;
+
+    let discountProgress = { hasRule: false };
+    if (primaryDiscountRule) {
+      const minQty = Math.max(1, Number(primaryDiscountRule.min_qty || 1));
+      const eligibleItems = paidProducts.filter((p) =>
+        isProductInCashbackRule(primaryDiscountRule, p)
+      );
+      const eligibleQty = eligibleItems.reduce((acc, p) => {
+        const bogoFreeQty = Number(p?.bogo_free_qty || 0);
+        return acc + Math.max(0, Number(p?.quantity || 0) - bogoFreeQty);
+      }, 0);
+      const itemsRemaining = Math.max(0, minQty - eligibleQty);
+      const percentage = Number(primaryDiscountRule.cashback_percentage || 0);
+      const isUnlocked = paidProducts.length > 0 && eligibleQty >= minQty && percentage > 0;
+      const percent = minQty <= 0 ? 0 : Math.min(100, (eligibleQty / minQty) * 100);
+
+      discountProgress = {
+        hasRule: percentage > 0,
+        ruleName: primaryDiscountRule.name || "",
+        minQty,
+        eligibleQty,
+        itemsRemaining,
+        percentage,
+        isUnlocked,
+        percent,
+      };
+    }
+
+    // 3. FOC Complimentary Gift Progress (post-discount)
+    const activeFocThreshold = focThresholds.find((threshold) => {
+      const min = Number(threshold.min || 0);
+      const max =
+        threshold.max !== null &&
+        threshold.max !== undefined &&
+        Number(threshold.max) > 0
+          ? Number(threshold.max)
+          : null;
+      return discountedTotal >= min && (max === null || discountedTotal <= max);
+    });
+    const nextFocThreshold =
+      focThresholds.find((threshold) => discountedTotal < Number(threshold.min || 0)) || null;
+    const targetFocThreshold = activeFocThreshold || nextFocThreshold || focThresholds[0] || null;
+
+    let focProgress = { hasRule: false };
+    if (targetFocThreshold) {
+      const minThreshold = Number(targetFocThreshold.min || 0);
+      const isUnlocked = paidProducts.length > 0 && Boolean(activeFocThreshold);
+      const remaining = isUnlocked
+        ? 0
+        : Math.max(0, Number((minThreshold - discountedTotal).toFixed(3)));
+      const percent =
+        paidProducts.length === 0 || minThreshold <= 0
+          ? 0
+          : isUnlocked
+          ? 100
+          : Math.min(100, (discountedTotal / minThreshold) * 100);
+      const giftProduct =
+        giftInCart ||
+        (targetFocThreshold.gifts?.length === 1 ? targetFocThreshold.gifts[0] : null);
+
+      focProgress = {
+        hasRule: true,
+        minThreshold,
+        currentTotal: discountedTotal,
+        remaining,
+        isUnlocked,
+        percent,
+        giftProduct,
+        giftInCart,
+        activeThreshold: activeFocThreshold || null,
+        nextThreshold: nextFocThreshold || null,
+        thresholds: focThresholds,
+      };
+    }
+
+    return {
+      shipping: {
+        threshold: shippingThreshold,
+        current: discountedTotal,
+        remaining: shippingRemaining,
+        isUnlocked: shippingUnlocked,
+        percent: shippingPercent,
+      },
+      discount: discountProgress,
+      foc: focProgress,
+    };
+  }, [state.products, totalPrice, shippingServiceCharges, cashbackRulesContext, appliedCashbackRule, focThresholds]);
 
   useEffect(() => {
     localStorage.setItem("cartList", JSON.stringify(state.products));
@@ -423,9 +684,15 @@ export default function Context({ children }) {
     promotionsContext,      // Added so the app can read active promotions
     setPromotionsContext  ,  // Added so the app can set active promotions
     cashbackRulesContext,
+    isCashbackLoaded,
+    focThresholds,
+    isFocLoaded,
+    promoProgress,
     cashbackDiscountAmount,
     appliedCashbackRule,
-    removeGiftFromCart
+    removeGiftFromCart,
+    setFocGift,
+    clearFocGifts
   };
   return (
     <dataContext.Provider value={contextElement}>
