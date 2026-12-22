@@ -214,6 +214,7 @@ const FreeGiftFeature = ({ couponData }) => {
     if (!product) return;
     setFocGift({
       ...product,
+      product_qty: product.product_qty ?? product.quantity ?? null,
       quantity: 1,
       is_gift: true,
       type: 'foc',
