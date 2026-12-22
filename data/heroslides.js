@@ -498,7 +498,7 @@ export const slideData1000 = [
     bgImage: "/assets/images/home/demo15/slider1_bg.jpg",
     title: "Special Offer",
     description:
-      "Buy 2 Get 20% Off + FREE Discovery Box!",
+      "Get Upto 40% off + Free Discovery Box!",
   },
   {
     id: 1,
